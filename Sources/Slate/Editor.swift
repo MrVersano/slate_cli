@@ -70,7 +70,6 @@ final class Editor {
     private var results: [String] = []
     private var status = ""
     private var goalColumn: Int?
-    private var clipboard = ""
 
     init(path: URL, settings: Settings) throws {
         self.settings = settings
@@ -228,7 +227,7 @@ final class Editor {
             let value = Self.clean(value)
             if !value.isEmpty { doc.replace(value) }
         case .action(let name):
-            let selecting = name.hasPrefix("select-")
+            let selecting = name.hasPrefix("select-") && name != "select-all"
             let action = selecting ? String(name.dropFirst(7)) : name
             let selection = doc.selection
             if !["up", "down", "page-up", "page-down"].contains(action) { goalColumn = nil }
@@ -242,6 +241,14 @@ final class Editor {
                 doc.move(selecting || selection.isEmpty ? doc.cursor + step : edge, selecting: selecting)
             case "home", "end", "up", "down", "page-up", "page-down":
                 navigate(action, doc: doc, selecting: selecting, page: page)
+            case "word-left", "word-right":
+                doc.moveByWord(forward: action == "word-right", selecting: selecting)
+            case "document-start", "document-end":
+                doc.move(action == "document-start" ? 0 : doc.text.count, selecting: selecting)
+            case "move-line-up", "move-line-down":
+                doc.moveLines(up: action == "move-line-up")
+            case "delete-word-backward": doc.deleteWordBackward()
+            case "delete-line": doc.deleteLine()
             case "enter": doc.replace("\n")
             case "tab": doc.replace("\t")
             case "backspace", "delete":
@@ -258,13 +265,16 @@ final class Editor {
                 doc.history(redoing: action == "redo")
             case "copy", "cut":
                 guard !selection.isEmpty else { return }
-                clipboard = String(doc.text[selection])
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
-                if !pasteboard.setString(clipboard, forType: .string) { status = "System clipboard unavailable" }
+                guard pasteboard.setString(String(doc.text[selection]), forType: .string) else {
+                    status = "System clipboard unavailable"
+                    return
+                }
+                status = ""
                 if action == "cut" { doc.replace("") }
             case "paste":
-                let value = Self.clean(NSPasteboard.general.string(forType: .string) ?? clipboard)
+                let value = Self.clean(NSPasteboard.general.string(forType: .string) ?? "")
                 if !value.isEmpty { doc.replace(value) }
             default:
                 break

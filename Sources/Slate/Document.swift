@@ -54,6 +54,64 @@ final class Document {
         state.cursor = min(max(0, position), text.count)
     }
 
+    func moveByWord(forward: Bool, selecting: Bool) {
+        move(wordBoundary(forward: forward), selecting: selecting)
+    }
+
+    private func wordBoundary(forward: Bool) -> Int {
+        let contents = String(text)
+        let position = contents.index(contents.startIndex, offsetBy: cursor)
+        let range = forward ? position..<contents.endIndex : contents.startIndex..<position
+        let options: String.EnumerationOptions = forward
+            ? [.byWords, .substringNotRequired]
+            : [.byWords, .substringNotRequired, .reverse]
+        var target = forward ? contents.endIndex : contents.startIndex
+        contents.enumerateSubstrings(in: range, options: options) { _, word, _, stop in
+            target = forward ? word.upperBound : word.lowerBound
+            stop = true
+        }
+        return contents.distance(from: contents.startIndex, to: target)
+    }
+
+    func deleteWordBackward() {
+        let range = selection.isEmpty ? wordBoundary(forward: false)..<cursor : selection
+        replace("", in: range)
+    }
+
+    func deleteLine() {
+        let layout = DocumentLayout(text)
+        let row = layout.row(at: cursor)
+        let start = layout.starts[row]
+        if row + 1 < layout.lines.count {
+            replace("", in: start..<layout.starts[row + 1])
+        } else {
+            replace("", in: max(0, start - 1)..<text.count)
+        }
+    }
+
+    func moveLines(up: Bool) {
+        let layout = DocumentLayout(text)
+        let first = layout.row(at: selection.lowerBound)
+        let last = layout.row(at: max(selection.lowerBound, selection.upperBound - 1))
+        let neighbor = up ? first - 1 : last + 1
+        // Keep the empty row after a final newline at the end of the file.
+        let lineCount = layout.lines.count - (text.last == "\n" ? 1 : 0)
+        guard last < lineCount, (0..<lineCount).contains(neighbor) else { return }
+
+        let startRow = min(first, neighbor)
+        let endRow = max(last, neighbor)
+        let range = layout.starts[startRow]..<(layout.starts[endRow] + layout.lines[endRow].count)
+        let block = layout.lines[first...last].map { String($0) }.joined(separator: "\n")
+        let adjacent = String(layout.lines[neighbor])
+        let replacement = up ? block + "\n" + adjacent : adjacent + "\n" + block
+        let delta = up ? -(adjacent.count + 1) : adjacent.count + 1
+        let newCursor = cursor + delta
+        let newAnchor = state.anchor.map { $0 + delta }
+        replace(replacement, in: range)
+        if let newAnchor { move(newAnchor) }
+        move(newCursor, selecting: newAnchor != nil)
+    }
+
     func replace(_ value: String, in span: Range<Int>? = nil) {
         let range = span ?? selection
         let replacement = Array(value)

@@ -67,6 +67,84 @@ struct SlateTests {
         }
     }
 
+    @Test func testWordMovementExtendsSelectionAcrossPunctuation() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.moveByWord(forward: true, selecting: true)
+            #expect(doc.cursor == 0)
+            doc.replace("café, 世界\nnext")
+            doc.move(2)
+            doc.moveByWord(forward: true, selecting: true)
+            #expect(String(doc.text[doc.selection]) == "fé")
+            doc.moveByWord(forward: true, selecting: true)
+            #expect(String(doc.text[doc.selection]) == "fé, 世界")
+            doc.moveByWord(forward: false, selecting: true)
+            #expect(String(doc.text[doc.selection]) == "fé, ")
+            doc.moveByWord(forward: false, selecting: true)
+            #expect(String(doc.text[doc.selection]) == "ca")
+        }
+    }
+
+    @Test func testMoveLinesPreservesSelectionAndUndo() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("one\ntwo\nthree\nfour\n")
+            doc.move(13)
+            doc.move(4, selecting: true)
+            doc.moveLines(up: true)
+            #expect(String(doc.text) == "two\nthree\none\nfour\n")
+            #expect(doc.cursor == 0)
+            #expect(doc.selection == 0..<9)
+            doc.moveLines(up: true)
+            #expect(doc.cursor == 0)
+            doc.history(redoing: false)
+            #expect(String(doc.text) == "one\ntwo\nthree\nfour\n")
+            #expect(doc.selection == 4..<13)
+            doc.history(redoing: true)
+            #expect(doc.selection == 0..<9)
+            doc.move(16)
+            doc.moveLines(up: false)
+            #expect(String(doc.text) == "two\nthree\none\nfour\n")
+            doc.moveLines(up: true)
+            #expect(String(doc.text) == "two\nthree\nfour\none\n")
+            #expect(doc.cursor == 12)
+        }
+    }
+
+    @Test func testDeleteWordAndLineCanBeUndone() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.deleteLine()
+            doc.deleteWordBackward()
+            doc.replace("first\ncafé world  \nlast")
+            doc.move(18)
+            doc.deleteWordBackward()
+            #expect(String(doc.text) == "first\ncafé \nlast")
+            doc.deleteLine()
+            #expect(String(doc.text) == "first\nlast")
+            doc.history(redoing: false)
+            #expect(String(doc.text) == "first\ncafé \nlast")
+            doc.history(redoing: false)
+            #expect(doc.cursor == 18)
+            #expect(String(doc.text) == "first\ncafé world  \nlast")
+            doc.move(doc.text.count)
+            doc.deleteLine()
+            #expect(String(doc.text) == "first\ncafé world  ")
+        }
+    }
+
+    @Test(arguments: [
+        ("b", "word-left"), ("[1;4C", "select-word-right"), ("[1;10D", "select-home"),
+        ("[1;9C", "end"), ("[1;9D", "home"), ("[1;3A", "move-line-up"), ("[1;3B", "move-line-down"),
+        ("[97;9u", "select-all"),
+        ("\u{7f}", "delete-word-backward"), ("\u{8}", "delete-word-backward"),
+        ("[127;3u", "delete-word-backward"), ("[127;9u", "delete-line"),
+        ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
+    ])
+    func testModifiedTerminalKeys(sequence: String, action: String) {
+        #expect(Terminal.escapeAction(sequence) == action)
+    }
+
     @Test func testMarkdownRendersInactiveLinesAndPreservesActiveSource() {
         let line = "# **bold** and [link](https://example.com)"
         let rendered = Markdown.segments(line, source: false, code: false)

@@ -55,7 +55,9 @@ final class Terminal {
         let result = slate_read(&value)
         if result == ERR { return nil }
         if result == KEY_CODE_YES {
-            return Self.specialKeys[Int32(value)].map(Key.action)
+            let code = Int32(value)
+            if let action = Self.specialKeys[code] { return .action(action) }
+            return keyname(code).flatMap { Self.modifiedKeys[String(cString: $0)] }.map(Key.action)
         }
         if value == 27 { return readEscape() }
         if let action = Self.controls[UInt32(value)] { return .action(action) }
@@ -75,8 +77,21 @@ final class Terminal {
 
     private static let controls: [UInt32: String] = [
         9: "tab", 8: "backspace", 127: "backspace", 10: "enter", 13: "enter",
-        15: "open", 16: "palette", 17: "quit", 1: "select-all", 3: "copy",
+        // Ghostty sends Ctrl+A and Ctrl+E for Command+Left and Command+Right.
+        1: "home", 5: "end", 7: "select-all",
+        21: "delete-line", 23: "delete-word-backward",
+        15: "open", 16: "palette", 17: "quit", 3: "copy",
         24: "cut", 22: "paste", 26: "undo", 25: "redo",
+    ]
+
+    // ncurses can consume modified arrows using the terminal's extended key capabilities.
+    private static let modifiedKeys = [
+        "kUP": "select-up", "kDN": "select-down",
+        "kLFT3": "word-left", "kRIT3": "word-right",
+        "kLFT4": "select-word-left", "kRIT4": "select-word-right",
+        "kLFT5": "word-left", "kRIT5": "word-right",
+        "kLFT6": "select-word-left", "kRIT6": "select-word-right",
+        "kUP3": "move-line-up", "kDN3": "move-line-down",
     ]
 
     private static let escapes = [
@@ -95,18 +110,50 @@ final class Terminal {
             var value: wint_t = 0
             let result = slate_read(&value)
             if result == KEY_CODE_YES {
+                if sequence.isEmpty, value == KEY_BACKSPACE {
+                    sequence = "\u{7f}"
+                    break
+                }
                 ungetch(Int32(value))
                 break
             }
             guard result != ERR, let scalar = Unicode.Scalar(Int(value)) else { break }
             sequence.unicodeScalars.append(scalar)
             if sequence == "O" { continue }
-            if (65...90).contains(value) || (97...122).contains(value) || value == 126 { break }
+            if (65...90).contains(value) || (97...122).contains(value) ||
+                value == 126 || value == 8 || value == 127 { break }
         }
         wtimeout(stdscr, 75)
         if sequence == "[200~" { return .text(readPaste()) }
-        if sequence.hasPrefix("O") { sequence = "[" + sequence.dropFirst() }
-        return Self.escapes[sequence].map(Key.action)
+        return Self.escapeAction(sequence).map(Key.action)
+    }
+
+    static func escapeAction(_ sequence: String) -> String? {
+        switch sequence {
+        case "\u{8}", "\u{7f}", "[127;3u": return "delete-word-backward"
+        case "[127;9u": return "delete-line"
+        case "b", "[1;3D", "[1;5D": return "word-left"
+        case "f", "[1;3C", "[1;5C": return "word-right"
+        case "B", "[1;4D", "[1;6D": return "select-word-left"
+        case "F", "[1;4C", "[1;6C": return "select-word-right"
+        case "[1;9D": return "home"
+        case "[1;9C": return "end"
+        case "[1;10D": return "select-home"
+        case "[1;10C": return "select-end"
+        case "[1;9A": return "document-start"
+        case "[1;9B": return "document-end"
+        case "[1;10A": return "select-document-start"
+        case "[1;10B": return "select-document-end"
+        case "[97;9u": return "select-all"
+        case "[1;3A": return "move-line-up"
+        case "[1;3B": return "move-line-down"
+        case "[99;9u": return "copy"
+        case "[120;9u": return "cut"
+        case "[118;9u": return "paste"
+        default:
+            let normalized = sequence.hasPrefix("O") ? "[" + sequence.dropFirst() : sequence
+            return escapes[normalized]
+        }
     }
 
     private func readPaste() -> String {

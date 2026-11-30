@@ -34,12 +34,38 @@ A folder opens a fuzzy search for Markdown files, including files in subfolders.
 | Ctrl+P | Open the formatting palette |
 | Ctrl+Q | Quit |
 | Shift+arrows | Select text |
-| Ctrl+A | Select all |
+| Option+Left / Right | Jump by word. Add Shift to extend the selection |
+| Command+Left / Right | Jump to the start or end of the line. Add Shift to extend the selection |
+| Command+Up / Down | Jump to the start or end of the document. Add Shift to extend the selection |
+| Option+Up / Down | Move the current line or selected lines up or down |
+| Command+Backspace / Ctrl+U | Delete the current line |
+| Option+Backspace / Ctrl+W | Delete the previous word or the selection |
+| Ctrl+A / Ctrl+E | Jump to the start or end of the line |
+| Ctrl+G | Select all |
+| Command+C / Command+X / Command+V | Copy / cut / paste with the macOS clipboard when forwarded by the terminal |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste with the macOS clipboard |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Up / Down, Return, Escape | Navigate, choose, or close a picker |
 
-To use ⌘O and ⌘P, configure your terminal to send hex `0f` and `10` for those shortcuts. The exact mapping controls vary by terminal. Terminal paste also works when the terminal sends bracketed paste.
+Your terminal's normal Command+V paste also works when it sends bracketed paste. Terminals that handle Command+C or Command+X themselves need a key mapping to forward those shortcuts to Slate. Use Ctrl+C and Ctrl+X for the Slate selection with the stock Terminal profile.
+
+Ghostty's default Command+Left and Command+Right send the same bytes as Ctrl+A and Ctrl+E. Slate uses those bytes for line jumps and binds Select All to Ctrl+G.
+
+If your terminal provides custom key mappings, use these sequences for shortcuts it does not forward by default. In the table, `Esc` means byte `1b`. The remaining characters are literal.
+
+| Keys | Send |
+| --- | --- |
+| Command+C / X / V | Hex `03` / `18` / `16` |
+| Command+O / P | Hex `0f` / `10` |
+| Command+Backspace | Hex `15` |
+| Option+Backspace | Hex `17` |
+| Option+Left / Right | Esc `[1;3D` / Esc `[1;3C` |
+| Shift+Option+Left / Right | Esc `[1;4D` / Esc `[1;4C` |
+| Option+Up / Down | Esc `[1;3A` / Esc `[1;3B` |
+| Command+Left / Right | Esc `[1;9D` / Esc `[1;9C` |
+| Shift+Command+Left / Right | Esc `[1;10D` / Esc `[1;10C` |
+| Command+Up / Down | Esc `[1;9A` / Esc `[1;9B` |
+| Shift+Command+Up / Down | Esc `[1;10A` / Esc `[1;10B` |
 
 ## Settings
 
