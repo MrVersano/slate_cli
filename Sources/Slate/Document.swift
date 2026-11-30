@@ -35,6 +35,25 @@ final class Document {
         try self.init(resolved, saved: Self.read(resolved))
     }
 
+    static func preview(at path: URL) -> String {
+        lines(at: path, byteLimit: 4096).lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty } ?? ""
+    }
+
+    static func lines(at path: URL, byteLimit: Int? = nil) -> [Substring] {
+        let resolved = path.resolvingSymlinksInPath()
+        guard (try? resolved.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              let file = try? FileHandle(forReadingFrom: resolved) else { return [] }
+        defer { try? file.close() }
+        do {
+            let data = try byteLimit.map { try file.read(upToCount: $0) ?? Data() } ?? file.readToEnd() ?? Data()
+            return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+        } catch {
+            return []
+        }
+    }
+
     static func create(named name: String, in directory: URL) throws -> Document {
         let path = try notePath(named: name, in: directory, extension: "md")
         let descriptor = open(path.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)

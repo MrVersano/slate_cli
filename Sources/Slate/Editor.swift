@@ -73,6 +73,9 @@ final class Editor {
     private var query = ""
     private var choice = 0
     private var files: [String] = []
+    private var previews: [String: String] = [:]
+    private var searchableLines: [String: [Substring]] = [:]
+    private var matchingPreviews: [String: String] = [:]
     private var results: [String] = []
     private var status = ""
     private var goalColumn: Int?
@@ -128,6 +131,8 @@ final class Editor {
         query = ""
         status = ""
         if picker == .open {
+            previews.removeAll()
+            searchableLines.removeAll()
             let extensions: Set<String> = ["md", "markdown", "mdown"]
             let manager = FileManager.default
             let walker = manager.enumerator(atPath: root.path)
@@ -153,27 +158,29 @@ final class Editor {
     }
 
     private func updateResults() {
+        matchingPreviews.removeAll(keepingCapacity: true)
         if picker?.acceptsName == true || picker == .delete {
             results = []
             choice = 0
             return
         }
-        let needle = query.folding(options: [.caseInsensitive], locale: nil)
+        let search = SwitcherSearch(query)
         let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue) +
             [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace"]
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
-            let folded = label.folding(options: [.caseInsensitive], locale: nil)
-            var pending = needle[...]
-            var first: Int?
-            var last = 0
-            for (index, character) in folded.enumerated() where character == pending.first {
-                first = first ?? index
-                last = index
-                pending.removeFirst()
+            let folded = SwitcherSearch.fold(label)
+            var score = search.fuzzyScore(in: folded)
+            if picker == .open, !query.isEmpty {
+                if searchableLines[label] == nil {
+                    searchableLines[label] = Document.lines(at: root.appendingPathComponent(label))
+                }
+                if let match = search.firstMatchingLine(in: searchableLines[label] ?? []) {
+                    matchingPreviews[label] = match.preview
+                    if score.map({ match.score < $0 }) ?? true { score = match.score }
+                }
             }
-            guard pending.isEmpty else { return nil }
-            return ((needle.isEmpty || folded.contains(needle) ? 0 : 1, last - (first ?? 0),
-                     label.count, folded), label)
+            guard let score else { return nil }
+            return ((score.kind, score.span, label.count, folded), label)
         }.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }.map(\.1)
         choice = 0
     }
@@ -567,8 +574,11 @@ final class Editor {
         let box = min(62, terminal.width - 2)
         let left = (terminal.width - box) / 2
         let top = max(0, (terminal.height - 14) / 3)
-        let count = min(9, terminal.height - top - 4)
-        for row in top..<(top + count + 4) {
+        let availableRows = terminal.height - top - 4
+        let rowsPerResult = picker == .open && availableRows >= 2 ? 2 : 1
+        let count = min(9, availableRows / rowsPerResult)
+        let resultRows = count * rowsPerResult
+        for row in top..<(top + resultRows + 4) {
             terminal.put(row, left, String(repeating: " ", count: box), limit: box,
                          style: row == top ? slate_reverse() : 0)
         }
@@ -587,11 +597,19 @@ final class Editor {
         }
         let start = max(0, choice - count + 1)
         for (index, result) in results.dropFirst(start).prefix(count).enumerated() {
-            terminal.put(top + 3 + index, left + 2, result, limit: box - 4,
-                         style: start + index == choice ? slate_reverse() : 0)
+            let row = top + 3 + index * rowsPerResult
+            let style: Int32 = start + index == choice ? slate_reverse() : 0
+            terminal.put(row, left + 2, result, limit: box - 4, style: style)
+            if rowsPerResult == 2 {
+                if matchingPreviews[result] == nil, previews[result] == nil {
+                    previews[result] = Document.preview(at: root.appendingPathComponent(result))
+                }
+                terminal.put(row + 1, left + 2, matchingPreviews[result] ?? previews[result] ?? "", limit: box - 4,
+                             style: style | slate_dim())
+            }
         }
         if !status.isEmpty || results.isEmpty {
-            let row = results.isEmpty ? top + 3 : top + 3 + count
+            let row = results.isEmpty ? top + 3 : top + 3 + resultRows
             let hint = switch picker {
             case .new: "Enter Create   Esc Cancel"
             case .rename: "Enter Rename   Esc Cancel"

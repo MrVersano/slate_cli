@@ -10,6 +10,34 @@ struct SlateTests {
         try test(url)
     }
 
+    @Test func testFilePreviewUsesFirstNonblankLine() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent("preview.md")
+            #expect(Document.preview(at: path).isEmpty)
+            try Data(" \t\r\n\r\n  café 👋  \r\nLater text".utf8).write(to: path)
+            #expect(Document.preview(at: path) == "café 👋")
+            try Data().write(to: path)
+            #expect(Document.preview(at: path).isEmpty)
+        }
+    }
+
+    @Test func testSwitcherSearchUsesLiteralContentAndFuzzyFilenames() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent("notes.md")
+            let contents = String(repeating: "x", count: 5000) + "\nBetter build\nRelease checklist"
+            try Data(contents.utf8).write(to: path)
+            let lines = Document.lines(at: path)
+            #expect(SwitcherSearch("btb").firstMatchingLine(in: lines) == nil)
+            #expect(SwitcherSearch("btb").fuzzyScore(in: "better build.md") != nil)
+            #expect(SwitcherSearch("RELEASE CHECKLIST").firstMatchingLine(in: lines)?.preview == "Release checklist")
+            #expect(SwitcherSearch("release list").firstMatchingLine(in: lines) == nil)
+            #expect(SwitcherSearch("absent").firstMatchingLine(in: lines) == nil)
+            #expect(SwitcherSearch("abc").firstMatchingLine(in: ["a b c", "ABC"])?.preview == "ABC")
+            #expect(SwitcherSearch("match").firstMatchingLine(in: ["A long line with a MATCH here"])?.preview
+                == "…h a MATCH here")
+        }
+    }
+
     @Test func testLiteralSearchAndReplacementAcrossUnicodeText() throws {
         let text = Array("👩‍💻 a.b A.B a.b")
         let search = try DocumentSearch("a.b", in: text, regex: false)

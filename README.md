@@ -24,7 +24,7 @@ slate --help
 
 Run `swift run slate notes.md` from the repository root during development. With no path, Slate opens the current folder.
 
-A folder opens a fuzzy search for Markdown files, including files in subfolders. A new file path is saved after the first edit. Edits autosave after a brief pause and flush when switching files or quitting.
+A folder opens the quick switcher, which fuzzy-searches Markdown filenames and finds case-insensitive literal phrases in their contents, including files in subfolders. Content matches show the first matching line beneath the filename. A new file path is saved after the first edit. Edits autosave after a brief pause and flush when switching files or quitting.
 
 Press Ctrl+N, enter a name without an extension, and press Enter to create and open a blank `.md` note. Slate saves it in the folder you launched with, or beside the file you launched with. Press Esc to cancel.
 
