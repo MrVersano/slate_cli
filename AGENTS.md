@@ -1,0 +1,21 @@
+# Repository Guidelines
+
+## Project Structure and Module Organization
+
+This directory currently contains only this guide. As you add the first modules, group files by feature or responsibility and document where to find source code, tests, and assets. Follow the chosen framework's directory layout when it provides one. Keep generated build output and local dependencies out of version control.
+
+## Build, Test, and Development Commands
+
+When you introduce a build system, document the commands for installing dependencies, running locally, building, and testing. State which directory to run each command from and list any required tools or environment variables. Use the project's dependency manifest or task runner as the source of truth for command names.
+
+## Coding Style and Naming
+
+Use the formatter and linter configured for the language you introduce. Document indentation and naming conventions when the first source files establish them. Choose names that describe each module's responsibility and keep formatting changes focused on the files you edit.
+
+## Testing Guidelines
+
+Add tests for new behavior and regression tests for bug fixes. Follow the selected framework's file naming and discovery conventions. Once a test suite exists, document how to run a single test and the full suite. Record a coverage threshold if the project adopts one.
+
+## Commits and Pull Requests
+
+Use a short, imperative commit subject and group related changes together. In pull requests, describe what changed, why, and how you verified it. Link related issues when available and include screenshots for visible interface changes. Call out setup or configuration changes that reviewers need to reproduce your results.
