@@ -1,0 +1,404 @@
+import AppKit
+import Curses
+import Foundation
+
+struct DocumentLayout {
+    let lines: [[Character]]
+    let starts: [Int]
+
+    init(_ text: [Character]) {
+        lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(Array.init)
+        var offset = 0
+        starts = lines.map { line in
+            defer { offset += line.count + 1 }
+            return offset
+        }
+    }
+
+    func row(at offset: Int) -> Int {
+        starts.lastIndex { $0 <= offset } ?? 0
+    }
+}
+
+enum Formatting: String, CaseIterable {
+    case bold = "Bold", italic = "Italic", code = "Inline code", strike = "Strikethrough"
+    case bullet = "Bullet list", numbered = "Numbered list", heading = "Heading", quote = "Block quote"
+
+    func apply(to doc: Document) {
+        let selection = doc.selection
+        let markers: (String, String)
+        switch self {
+        case .bold: markers = ("**", "**")
+        case .italic: markers = ("*", "*")
+        case .code: markers = ("\u{60}", "\u{60}")
+        case .strike: markers = ("~~", "~~")
+        case .bullet: markers = ("- ", "")
+        case .numbered: markers = ("1. ", "")
+        case .heading: markers = ("# ", "")
+        case .quote: markers = ("> ", "")
+        }
+        if markers.1.isEmpty {
+            let layout = DocumentLayout(doc.text)
+            let first = layout.row(at: selection.lowerBound)
+            let last = layout.row(at: max(selection.lowerBound, selection.upperBound - 1))
+            let range = layout.starts[first]..<(layout.starts[last] + layout.lines[last].count)
+            let formatted = layout.lines[first...last].enumerated().map { index, line in
+                let marker = self == .numbered ? "\(index + 1). " : markers.0
+                return marker + String(line)
+            }
+            doc.replace(formatted.joined(separator: "\n"), in: range)
+        } else {
+            doc.replace(markers.0 + String(doc.text[selection]) + markers.1)
+        }
+        if selection.isEmpty { doc.move(selection.lowerBound + markers.0.count) }
+    }
+}
+
+final class Editor {
+    private enum Picker: String {
+        case open = "Open Markdown"
+        case format = "Format Markdown"
+    }
+
+    private let settings: Settings
+    private let root: URL
+    private var document: Document?
+    private var picker: Picker?
+    private var query = ""
+    private var choice = 0
+    private var files: [String] = []
+    private var results: [String] = []
+    private var status = ""
+    private var goalColumn: Int?
+    private var clipboard = ""
+
+    init(path: URL, settings: Settings) throws {
+        self.settings = settings
+        var directory: ObjCBool = false
+        FileManager.default.fileExists(atPath: path.path, isDirectory: &directory)
+        root = directory.boolValue ? path : path.deletingLastPathComponent()
+        if directory.boolValue {
+            open(.open)
+        } else {
+            document = try Document(path)
+        }
+    }
+
+    func run() throws {
+        let terminal = try Terminal()
+        draw(terminal)
+        while true {
+            let key = terminal.read()
+            if let key {
+                if case .action("quit") = key {
+                    if flush() { return }
+                } else {
+                    handle(key, terminal: terminal)
+                }
+            }
+            if let deadline = document?.deadline, deadline <= ProcessInfo.processInfo.systemUptime {
+                _ = flush(retry: true)
+            } else if key == nil {
+                continue
+            }
+            draw(terminal)
+        }
+    }
+
+    private func flush(retry: Bool = false) -> Bool {
+        do {
+            try document?.save()
+            status = ""
+            return true
+        } catch {
+            status = error.localizedDescription
+            if retry { document?.scheduleSave(after: 3) }
+            return false
+        }
+    }
+
+    private func open(_ picker: Picker) {
+        self.picker = picker
+        query = ""
+        if picker == .open {
+            let extensions: Set<String> = ["md", "markdown", "mdown"]
+            let manager = FileManager.default
+            let walker = manager.enumerator(atPath: root.path)
+            files = []
+            while let relative = walker?.nextObject() as? String {
+                let url = root.appendingPathComponent(relative)
+                if url.lastPathComponent.hasPrefix(".") {
+                    walker?.skipDescendants()
+                } else if extensions.contains(url.pathExtension.lowercased()) {
+                    var directory: ObjCBool = false
+                    if manager.fileExists(atPath: url.path, isDirectory: &directory), !directory.boolValue {
+                        files.append(relative)
+                    }
+                }
+            }
+        }
+        updateResults()
+    }
+
+    private func relativePath(_ url: URL) -> String {
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        return url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.lastPathComponent
+    }
+
+    private func updateResults() {
+        let needle = query.folding(options: [.caseInsensitive], locale: nil)
+        let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue)
+        results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
+            let folded = label.folding(options: [.caseInsensitive], locale: nil)
+            var pending = needle[...]
+            var first: Int?
+            var last = 0
+            for (index, character) in folded.enumerated() where character == pending.first {
+                first = first ?? index
+                last = index
+                pending.removeFirst()
+            }
+            guard pending.isEmpty else { return nil }
+            return ((needle.isEmpty || folded.contains(needle) ? 0 : 1, last - (first ?? 0),
+                     label.count, folded), label)
+        }.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }.map(\.1)
+        choice = 0
+    }
+
+    private func handle(_ key: Key, terminal: Terminal) {
+        switch key {
+        case .action("open"): open(.open)
+        case .action("palette"): if document != nil { open(.format) }
+        default:
+            if let picker {
+                handlePicker(key, picker: picker)
+            } else if let document {
+                edit(key, doc: document, page: max(1, terminal.height - 5))
+            }
+        }
+    }
+
+    private func handlePicker(_ key: Key, picker: Picker) {
+        switch key {
+        case .action("escape"):
+            if document != nil { self.picker = nil }
+        case .text(let value):
+            query += Self.clean(value).prefix { $0 != "\n" && $0 != "\t" }
+            updateResults()
+        case .action("backspace"):
+            if !query.isEmpty { query.removeLast() }
+            updateResults()
+        case .action("up"):
+            choice = max(0, choice - 1)
+        case .action("down"):
+            if !results.isEmpty { choice = min(results.count - 1, choice + 1) }
+        case .action("enter"):
+            guard results.indices.contains(choice) else { return }
+            let label = results[choice]
+            if picker == .open {
+                guard flush() else { return }
+                do {
+                    document = try Document(root.appendingPathComponent(label))
+                    goalColumn = nil
+                } catch {
+                    status = error.localizedDescription
+                    return
+                }
+            } else if let document {
+                Formatting(rawValue: label)?.apply(to: document)
+                goalColumn = nil
+            }
+            self.picker = nil
+        default:
+            break
+        }
+    }
+
+    static func clean(_ value: String) -> String {
+        let lines = value.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        return String(lines.unicodeScalars.filter {
+            $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control
+        })
+    }
+
+    private func edit(_ key: Key, doc: Document, page: Int) {
+        switch key {
+        case .text(let value):
+            goalColumn = nil
+            let value = Self.clean(value)
+            if !value.isEmpty { doc.replace(value) }
+        case .action(let name):
+            let selecting = name.hasPrefix("select-")
+            let action = selecting ? String(name.dropFirst(7)) : name
+            let selection = doc.selection
+            if !["up", "down", "page-up", "page-down"].contains(action) { goalColumn = nil }
+            switch action {
+            case "select-all":
+                doc.move(0)
+                doc.move(doc.text.count, selecting: true)
+            case "left", "right":
+                let step = action == "left" ? -1 : 1
+                let edge = step < 0 ? selection.lowerBound : selection.upperBound
+                doc.move(selecting || selection.isEmpty ? doc.cursor + step : edge, selecting: selecting)
+            case "home", "end", "up", "down", "page-up", "page-down":
+                navigate(action, doc: doc, selecting: selecting, page: page)
+            case "enter": doc.replace("\n")
+            case "tab": doc.replace("\t")
+            case "backspace", "delete":
+                let start = selection.lowerBound
+                let end = selection.upperBound
+                if !selection.isEmpty {
+                    doc.replace("")
+                } else if action == "backspace", start > 0 {
+                    doc.replace("", in: (start - 1)..<start)
+                } else if action == "delete", end < doc.text.count {
+                    doc.replace("", in: end..<(end + 1))
+                }
+            case "undo", "redo":
+                doc.history(redoing: action == "redo")
+            case "copy", "cut":
+                guard !selection.isEmpty else { return }
+                clipboard = String(doc.text[selection])
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                if !pasteboard.setString(clipboard, forType: .string) { status = "System clipboard unavailable" }
+                if action == "cut" { doc.replace("") }
+            case "paste":
+                let value = Self.clean(NSPasteboard.general.string(forType: .string) ?? clipboard)
+                if !value.isEmpty { doc.replace(value) }
+            default:
+                break
+            }
+        }
+    }
+
+    private func navigate(_ action: String, doc: Document, selecting: Bool, page: Int) {
+        let layout = DocumentLayout(doc.text)
+        let row = layout.row(at: doc.cursor)
+        let start = layout.starts[row]
+        if action == "home" || action == "end" {
+            doc.move(start + (action == "home" ? 0 : layout.lines[row].count), selecting: selecting)
+            return
+        }
+        let goal = goalColumn ?? Terminal.columns(doc.text[start..<doc.cursor])
+        goalColumn = goal
+        let step = action.hasPrefix("page-") ? page : 1
+        let target = row + (action.hasSuffix("up") ? -step : step)
+        guard layout.lines.indices.contains(target) else {
+            doc.move(target < 0 ? 0 : doc.text.count, selecting: selecting)
+            return
+        }
+        var offset = layout.starts[target]
+        var column = 0
+        for character in layout.lines[target] {
+            let width = Terminal.glyph(character, at: column).1
+            if column + width > goal { break }
+            column += width
+            offset += 1
+        }
+        doc.move(offset, selecting: selecting)
+    }
+
+    private func draw(_ terminal: Terminal) {
+        terminal.clear()
+        let margin = min(settings.minimumMargin, max(0, (terminal.width - 12) / 2))
+        let body = max(1, min(settings.textWidth, terminal.width - 2 * margin))
+        let left = (terminal.width - body) / 2
+        var cursor: (Int, Int)?
+        if let doc = document {
+            let title = relativePath(doc.path) + (doc.deadline == nil ? "" : "  •")
+            terminal.put(0, left, title, limit: body, style: slate_bold())
+            cursor = drawDocument(doc, terminal: terminal, left: left, width: body, height: max(1, terminal.height - 4))
+        }
+        let footer = status.isEmpty ? "Ctrl+O Open   Ctrl+P Format   Ctrl+Q Quit" : status
+        terminal.put(terminal.height - 1, left, footer, limit: body, style: slate_dim())
+        if let picker { cursor = drawPicker(picker, terminal: terminal) }
+        terminal.present(cursor: cursor)
+    }
+
+    private func drawDocument(_ doc: Document, terminal: Terminal, left: Int, width: Int, height: Int) -> (Int, Int) {
+        let layout = DocumentLayout(doc.text)
+        let active = layout.row(at: doc.cursor)
+        let column = Terminal.columns(doc.text[layout.starts[active]..<doc.cursor])
+        doc.top = max(0, min(doc.top, active), active - height + 1)
+        doc.left = max(0, min(doc.left, column), column - width + 1)
+        let selection = doc.selection
+        var fence: String?
+        for index in 0..<min(layout.lines.count, doc.top + height) {
+            let line = String(layout.lines[index])
+            let code = fence != nil
+            var fenceLine = false
+            if let parts = Markdown.fenceParts(line) {
+                if let opened = fence {
+                    if parts.marker.first == opened.first, parts.marker.count >= opened.count,
+                       parts.trailing.trimmingCharacters(in: .whitespaces).isEmpty {
+                        fence = nil
+                        fenceLine = true
+                    }
+                } else if parts.marker.first != "\u{60}" || !parts.trailing.contains("\u{60}") {
+                    fence = parts.marker
+                    fenceLine = true
+                }
+            }
+            guard index >= doc.top else { continue }
+            let row = index - doc.top + 2
+            let start = layout.starts[index]
+            let end = start + layout.lines[index].count
+            let source = index == active || (!selection.isEmpty && selection.lowerBound <= end && selection.upperBound > start)
+            let scroll = index == active ? doc.left : 0
+            if !fenceLine || source {
+                let parts = Markdown.segments(line, source: source, code: code)
+                var offset = start
+                var column = 0
+                for part in parts {
+                    for character in part.text {
+                        let (glyph, size) = Terminal.glyph(character, at: column)
+                        let visible = column - scroll
+                        if visible >= 0 && visible + size <= width {
+                            let highlighted = source && selection.contains(offset) ? slate_reverse() : 0
+                            let style = terminal.styles[part.style, default: 0] | highlighted
+                            terminal.put(row, left + visible, glyph, limit: width - visible, style: style)
+                        }
+                        column += size
+                        offset += 1
+                    }
+                    if column - scroll >= width { break }
+                }
+            }
+            if index + 1 < layout.lines.count, selection.contains(end) {
+                let cursor = Terminal.columns(line) - scroll
+                if (0..<width).contains(cursor) {
+                    terminal.put(row, left + cursor, " ", limit: 1, style: slate_reverse())
+                }
+            }
+        }
+        return (active - doc.top + 2, left + column - doc.left)
+    }
+
+    private func drawPicker(_ picker: Picker, terminal: Terminal) -> (Int, Int)? {
+        guard terminal.height >= 5, terminal.width >= 10 else { return nil }
+        let box = min(62, terminal.width - 2)
+        let left = (terminal.width - box) / 2
+        let top = max(0, (terminal.height - 14) / 3)
+        let count = min(9, terminal.height - top - 4)
+        for row in top..<(top + count + 4) {
+            terminal.put(row, left, String(repeating: " ", count: box), limit: box,
+                         style: row == top ? slate_reverse() : 0)
+        }
+        terminal.put(top, left + 2, picker.rawValue, limit: box - 4, style: slate_reverse() | slate_bold())
+        var visibleQuery = query[...]
+        while Terminal.columns(visibleQuery) > box - 7 { visibleQuery.removeFirst() }
+        terminal.put(top + 1, left + 2, "› " + visibleQuery, limit: box - 4)
+        let start = max(0, choice - count + 1)
+        for (index, result) in results.dropFirst(start).prefix(count).enumerated() {
+            terminal.put(top + 3 + index, left + 2, result, limit: box - 4,
+                         style: start + index == choice ? slate_reverse() : 0)
+        }
+        if !status.isEmpty || results.isEmpty {
+            let row = results.isEmpty ? top + 3 : top + 3 + count
+            terminal.put(row, left + 2, status.isEmpty ? "No matching files or commands" : status,
+                         limit: box - 4, style: slate_dim())
+        }
+        return (top + 1, left + 4 + Terminal.columns(visibleQuery))
+    }
+}

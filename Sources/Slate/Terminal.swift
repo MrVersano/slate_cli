@@ -1,0 +1,171 @@
+import Curses
+import Darwin
+import Foundation
+
+enum Key {
+    case text(String)
+    case action(String)
+}
+
+final class Terminal {
+    var height: Int { Int(slate_rows()) }
+    var width: Int { Int(slate_cols()) }
+    private(set) var styles: [Markdown.Style: Int32] = [
+        .heading: slate_bold(), .subheading: slate_bold(), .marker: slate_dim(), .strong: slate_bold(),
+        .emphasis: slate_underline(), .strike: slate_dim(), .link: slate_underline(), .quote: slate_dim(), .code: slate_bold(),
+    ]
+
+    init() throws {
+        guard slate_start() != nil else {
+            throw SlateError("could not initialize terminal")
+        }
+        raw()
+        set_escdelay(35)
+        noecho()
+        keypad(stdscr, true)
+        wtimeout(stdscr, 75)
+        if has_colors() {
+            start_color()
+            if use_default_colors() == OK {
+                let colors: [(Markdown.Style, Int32)] = [
+                    (.heading, COLOR_CYAN), (.subheading, COLOR_BLUE), (.marker, COLOR_CYAN),
+                    (.code, COLOR_YELLOW), (.link, COLOR_CYAN),
+                ]
+                for (index, entry) in colors.enumerated() {
+                    let number = Int16(index + 1)
+                    if init_pair(number, Int16(entry.1), -1) == OK {
+                        styles[entry.0, default: 0] |= slate_color(Int32(number))
+                    }
+                }
+            }
+        }
+        fputs("\u{1b}[?2004h", stdout)
+        fflush(stdout)
+    }
+
+
+    deinit {
+        fputs("\u{1b}[?2004l", stdout)
+        fflush(stdout)
+        endwin()
+    }
+
+    func read() -> Key? {
+        var value: wint_t = 0
+        let result = slate_read(&value)
+        if result == ERR { return nil }
+        if result == KEY_CODE_YES {
+            return Self.specialKeys[Int32(value)].map(Key.action)
+        }
+        if value == 27 { return readEscape() }
+        if let action = Self.controls[UInt32(value)] { return .action(action) }
+        guard let scalar = Unicode.Scalar(Int(value)), scalar.value >= 32,
+              scalar.properties.generalCategory != .control else { return nil }
+        return .text(String(scalar))
+    }
+
+    private static let specialKeys: [Int32: String] = [
+        KEY_LEFT: "left", KEY_RIGHT: "right", KEY_UP: "up", KEY_DOWN: "down",
+        KEY_HOME: "home", KEY_END: "end", KEY_PPAGE: "page-up", KEY_NPAGE: "page-down",
+        KEY_DC: "delete", KEY_BACKSPACE: "backspace", KEY_ENTER: "enter",
+        KEY_RESIZE: "resize",
+        KEY_SLEFT: "select-left", KEY_SRIGHT: "select-right", KEY_SR: "select-up",
+        KEY_SF: "select-down", KEY_SHOME: "select-home", KEY_SEND: "select-end",
+    ]
+
+    private static let controls: [UInt32: String] = [
+        9: "tab", 8: "backspace", 127: "backspace", 10: "enter", 13: "enter",
+        15: "open", 16: "palette", 17: "quit", 1: "select-all", 3: "copy",
+        24: "cut", 22: "paste", 26: "undo", 25: "redo",
+    ]
+
+    private static let escapes = [
+        "[1;2D": "select-left", "[1;2C": "select-right",
+        "[1;2A": "select-up", "[1;2B": "select-down",
+        "[1;2H": "select-home", "[1;2F": "select-end",
+        "[A": "up", "[B": "down", "[C": "right", "[D": "left",
+        "[3~": "delete", "[H": "home", "[F": "end", "[5~": "page-up", "[6~": "page-down",
+        "o": "open", "p": "palette", "": "escape",
+    ]
+
+    private func readEscape() -> Key? {
+        wtimeout(stdscr, 35)
+        var sequence = ""
+        for _ in 0..<16 {
+            var value: wint_t = 0
+            let result = slate_read(&value)
+            if result == KEY_CODE_YES {
+                ungetch(Int32(value))
+                break
+            }
+            guard result != ERR, let scalar = Unicode.Scalar(Int(value)) else { break }
+            sequence.unicodeScalars.append(scalar)
+            if sequence == "O" { continue }
+            if (65...90).contains(value) || (97...122).contains(value) || value == 126 { break }
+        }
+        wtimeout(stdscr, 75)
+        if sequence == "[200~" { return .text(readPaste()) }
+        if sequence.hasPrefix("O") { sequence = "[" + sequence.dropFirst() }
+        return Self.escapes[sequence].map(Key.action)
+    }
+
+    private func readPaste() -> String {
+        var paste = String.UnicodeScalarView()
+        let end = Array("\u{1b}[201~".unicodeScalars)
+        keypad(stdscr, false)
+        defer { keypad(stdscr, true) }
+        while true {
+            var value: wint_t = 0
+            guard slate_read(&value) == OK, let scalar = Unicode.Scalar(Int(value)) else { break }
+            paste.append(scalar)
+            if scalar == "~", paste.suffix(end.count).elementsEqual(end) {
+                paste.removeLast(end.count)
+                break
+            }
+        }
+        return String(paste)
+    }
+
+    static func glyph(_ character: Character, at column: Int) -> (String, Int) {
+        if character == "\t" {
+            let width = 4 - column % 4
+            return (String(repeating: " ", count: width), width)
+        }
+        let widths = character.unicodeScalars.map { slate_width(Int32($0.value)) }
+        if widths.contains(where: { $0 < 0 }) { return ("�", 1) }
+        return (String(character), widths.reduce(0) { $0 + Int($1) })
+    }
+
+    static func columns<S: Sequence>(_ text: S) -> Int where S.Element == Character {
+        text.reduce(0) { $0 + glyph($1, at: $0).1 }
+    }
+
+    func put(_ row: Int, _ column: Int, _ value: String, limit: Int, style: Int32 = 0) {
+        guard row >= 0, row < height, column >= 0, column < width else { return }
+        let available = min(limit, width - column - (row == height - 1 ? 1 : 0))
+        var display = ""
+        var used = 0
+        for character in value {
+            let (glyph, size) = Self.glyph(character, at: used)
+            if used + size > available { break }
+            display += glyph
+            used += size
+        }
+        guard !display.isEmpty else { return }
+        wattrset(stdscr, style)
+        wmove(stdscr, Int32(row), Int32(column))
+        waddstr(stdscr, display)
+    }
+
+    func clear() { werase(stdscr) }
+
+    func present(cursor: (row: Int, column: Int)?) {
+        if let cursor, cursor.row < height, cursor.column < width {
+            curs_set(1)
+            wmove(stdscr, Int32(cursor.row), Int32(cursor.column))
+        } else {
+            curs_set(0)
+        }
+        wrefresh(stdscr)
+    }
+}
