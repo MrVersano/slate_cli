@@ -53,7 +53,8 @@ To delete the current file, press Ctrl+P and choose **Delete file**. Press Enter
 | Ctrl+G | Select all |
 | Command+C / Command+X / Command+V | Copy / cut / paste with the macOS clipboard when forwarded by the terminal |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste with the macOS clipboard |
-| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Command+Z / Ctrl+Z | Undo (Command+Z requires terminal forwarding) |
+| Ctrl+Y | Redo |
 | Up / Down, Return, Escape | Navigate, choose, or close a picker |
 
 Your terminal's normal Command+V paste also works when it sends bracketed paste. Terminals that handle Command+C or Command+X themselves need a key mapping to forward those shortcuts to Slate. Use Ctrl+C and Ctrl+X for the Slate selection with the stock Terminal profile.
@@ -65,6 +66,7 @@ If your terminal provides custom key mappings, use these sequences for shortcuts
 | Keys | Send |
 | --- | --- |
 | Command+C / X / V | Hex `03` / `18` / `16` |
+| Command+Z | Hex `1a` or Esc `[122;9u` |
 | Command+O / P | Hex `0f` / `10` |
 | Command+Backspace | Hex `15` |
 | Option+Backspace | Hex `17` |

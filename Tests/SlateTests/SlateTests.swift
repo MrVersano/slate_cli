@@ -213,6 +213,7 @@ struct SlateTests {
         ("\u{7f}", "delete-word-backward"), ("\u{8}", "delete-word-backward"),
         ("[127;3u", "delete-word-backward"), ("[127;9u", "delete-line"),
         ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
+        ("[122;9u", "undo"), ("[122;5u", "undo"),
     ])
     func testModifiedTerminalKeys(sequence: String, action: String) {
         #expect(Terminal.escapeAction(sequence) == action)

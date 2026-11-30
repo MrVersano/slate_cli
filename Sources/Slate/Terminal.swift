@@ -150,6 +150,7 @@ final class Terminal {
         case "[99;9u": return "copy"
         case "[120;9u": return "cut"
         case "[118;9u": return "paste"
+        case "[122;9u", "[122;5u": return "undo"
         default:
             let normalized = sequence.hasPrefix("O") ? "[" + sequence.dropFirst() : sequence
             return escapes[normalized]
