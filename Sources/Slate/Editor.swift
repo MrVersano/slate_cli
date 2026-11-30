@@ -69,6 +69,7 @@ final class Editor {
     private let root: URL
     private var document: Document?
     private var picker: Picker?
+    private var searchPanel: SearchPanel?
     private var query = ""
     private var choice = 0
     private var files: [String] = []
@@ -122,6 +123,7 @@ final class Editor {
     }
 
     private func open(_ picker: Picker) {
+        searchPanel = nil
         self.picker = picker
         query = ""
         status = ""
@@ -158,7 +160,7 @@ final class Editor {
         }
         let needle = query.folding(options: [.caseInsensitive], locale: nil)
         let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue) +
-            [Picker.rename.rawValue, Picker.delete.rawValue]
+            [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace"]
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
             let folded = label.folding(options: [.caseInsensitive], locale: nil)
             var pending = needle[...]
@@ -186,13 +188,75 @@ final class Editor {
                 open(.new)
             }
         case .action("palette"): if document != nil { open(.commands) }
+        case .action("find"): openSearch(replacing: false)
+        case .action("replace"): openSearch(replacing: true)
         default:
-            if let picker {
+            if let panel = searchPanel, let document {
+                handleSearch(key, panel: panel, doc: document)
+            } else if let picker {
                 handlePicker(key, picker: picker)
             } else if let document {
                 edit(key, doc: document, page: max(1, terminal.height - 5))
             }
         }
+    }
+
+    private func openSearch(replacing: Bool) {
+        guard let document else { return }
+        picker = nil
+        status = ""
+        goalColumn = nil
+        var panel = searchPanel ?? SearchPanel(replacing: replacing, origin: document.selection.lowerBound)
+        panel.replacing = replacing
+        panel.editingReplacement = false
+        searchPanel = panel
+    }
+
+    private func handleSearch(_ key: Key, panel: SearchPanel, doc: Document) {
+        var panel = panel
+        switch key {
+        case .action("escape"):
+            searchPanel = nil
+            return
+        case .action("tab") where panel.replacing:
+            panel.editingReplacement.toggle()
+        case .action("search-regex"):
+            panel.regex.toggle()
+            panel.refresh(in: doc, from: panel.origin)
+        case .action("up"): panel.step(by: -1, in: doc)
+        case .action("down"): panel.step(by: 1, in: doc)
+        case .action("enter") where panel.editingReplacement:
+            if let search = panel.search, let selected = panel.selected {
+                let match = search.matches[selected]
+                doc.replace(search.replacement(for: match, with: panel.replacement), in: match.range)
+                panel.refresh(in: doc, from: doc.cursor, strictlyAfter: match.range.isEmpty)
+            }
+        case .action("enter"):
+            guard panel.selected != nil else { return }
+            doc.move(doc.cursor)
+            searchPanel = nil
+            return
+        case .action("replace-all") where panel.replacing:
+            if let search = panel.search, !search.matches.isEmpty {
+                doc.replace(search.replacingAll(in: doc.text, with: panel.replacement), in: 0..<doc.text.count)
+                panel.refresh(in: doc, from: panel.origin)
+                panel.message = "Replaced \(search.matches.count) matches"
+            }
+        default:
+            let field = panel.editingReplacement ? \SearchPanel.replacement : \SearchPanel.query
+            switch key {
+            case .text(let value): panel[keyPath: field] += Self.clean(value).prefix { $0 != "\n" && $0 != "\t" }
+            case .action("paste"):
+                let value = Self.clean(NSPasteboard.general.string(forType: .string) ?? "")
+                panel[keyPath: field] += value.prefix { $0 != "\n" && $0 != "\t" }
+            case .action("backspace"):
+                if !panel[keyPath: field].isEmpty { panel[keyPath: field].removeLast() }
+            case .action("delete-line"): panel[keyPath: field] = ""
+            default: return
+            }
+            if !panel.editingReplacement { panel.refresh(in: doc, from: panel.origin) }
+        }
+        searchPanel = panel
     }
 
     private func handlePicker(_ key: Key, picker: Picker) {
@@ -246,6 +310,9 @@ final class Editor {
                     status = error.localizedDescription
                     return
                 }
+            } else if label == "Find" || label == "Find and replace" {
+                openSearch(replacing: label == "Find and replace")
+                return
             } else if label == Picker.rename.rawValue {
                 open(.rename)
                 return
@@ -397,11 +464,14 @@ final class Editor {
         if let doc = document {
             let title = relativePath(doc.path) + (doc.deadline == nil ? "" : "  •")
             terminal.put(0, left, title, limit: body, style: slate_bold())
-            cursor = drawDocument(doc, terminal: terminal, left: left, width: body, height: max(1, terminal.height - 4))
+            cursor = drawDocument(doc, terminal: terminal, left: left, width: body, height: max(1, terminal.height - (searchPanel == nil ? 4 : 7)))
         }
-        let footer = status.isEmpty ? "Ctrl+N New   Ctrl+O Open   Ctrl+P Commands   Ctrl+Q Quit" : status
-        terminal.put(terminal.height - 1, left, footer, limit: body, style: slate_dim())
+        let footer = status.isEmpty ? "Ctrl+F Find   Ctrl+O Open   Ctrl+P Commands   Ctrl+Q Quit" : status
+        if searchPanel == nil {
+            terminal.put(terminal.height - 1, left, footer, limit: body, style: slate_dim())
+        }
         if let picker { cursor = drawPicker(picker, terminal: terminal) }
+        if let searchPanel { cursor = drawSearch(searchPanel, terminal: terminal) }
         terminal.present(cursor: cursor)
     }
 
@@ -462,6 +532,34 @@ final class Editor {
             }
         }
         return (active - doc.top + 2, left + column - doc.left)
+    }
+
+    private func drawSearch(_ panel: SearchPanel, terminal: Terminal) -> (Int, Int)? {
+        guard terminal.height >= 7, terminal.width >= 12 else { return nil }
+        let top = terminal.height - 5
+        let width = terminal.width - 2
+        let count = panel.search?.matches.count ?? 0
+        let match = panel.selected.map { "\($0 + 1) of \(count)" } ?? (panel.query.isEmpty ? "" : "No matches")
+        let mode = panel.regex ? "Regex" : "Literal"
+        terminal.put(top, 1, "\(mode)   \(panel.message ?? match)", limit: width, style: slate_bold())
+        let fields = panel.replacing ? [("Find: ", panel.query), ("Replace: ", panel.replacement)]
+            : [("Find: ", panel.query)]
+        var cursor: (Int, Int)?
+        for (index, field) in fields.enumerated() {
+            let row = top + index + 1
+            var visible = field.1[...]
+            while Terminal.columns(visible) > width - field.0.count - 1 { visible.removeFirst() }
+            terminal.put(row, 1, field.0 + visible, limit: width)
+            if (index == 1) == panel.editingReplacement {
+                cursor = (row, 1 + field.0.count + Terminal.columns(visible))
+            }
+        }
+        let hint = panel.replacing
+            ? "Tab Switch   Enter \(panel.editingReplacement ? "Replace" : "Edit")   Ctrl+L Replace all"
+            : "Enter Edit   ↑ Previous   ↓ Next"
+        terminal.put(top + fields.count + 1, 1, hint, limit: width, style: slate_dim())
+        terminal.put(terminal.height - 1, 1, "Ctrl+R Toggle regex   Esc Close", limit: width, style: slate_dim())
+        return cursor
     }
 
     private func drawPicker(_ picker: Picker, terminal: Terminal) -> (Int, Int)? {

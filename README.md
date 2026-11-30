@@ -34,10 +34,20 @@ To rename the current file, press Ctrl+P and choose **Rename file**. Type the ne
 
 To delete the current file, press Ctrl+P and choose **Delete file**. Press Enter again to move it to the macOS Trash and return to the file switcher, or press Esc to cancel.
 
+## Find and replace
+
+Press Ctrl+F to find text in the current note or Ctrl+T to find and replace. Both commands are also available in the command palette. Type a query to select a match. Use Down for the next match and Up for the previous one. Navigation wraps at either end of the note. Press Enter in the Find field to close the panel and place the cursor after the selected match.
+
+In Find and replace, press Tab to move between the Find and Replace fields. Press Enter in the Replace field to replace the selected match and advance, or Ctrl+L from either field to replace all matches in one undoable edit. Leave the replacement empty to delete matching text.
+
+Search is case-sensitive. Press Ctrl+R in either panel to toggle regular expressions. Regex replacements support numbered capture groups such as `$1` and `$2`. Press Esc to close the panel and return to the note.
+
 ## Keyboard
 
 | Shortcut | Action |
 | --- | --- |
+| Ctrl+F | Find in the current note |
+| Ctrl+T | Find and replace in the current note |
 | Ctrl+O | Open the file switcher |
 | Ctrl+N | Create a Markdown note |
 | Ctrl+P | Open the command palette |

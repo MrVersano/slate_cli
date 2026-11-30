@@ -81,6 +81,7 @@ final class Terminal {
         1: "home", 5: "end", 7: "select-all",
         21: "delete-line", 23: "delete-word-backward",
         14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy",
+        6: "find", 20: "replace", 18: "search-regex", 12: "replace-all",
         24: "cut", 22: "paste", 26: "undo", 25: "redo",
     ]
 

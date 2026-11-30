@@ -10,6 +10,43 @@ struct SlateTests {
         try test(url)
     }
 
+    @Test func testLiteralSearchAndReplacementAcrossUnicodeText() throws {
+        let text = Array("👩‍💻 a.b A.B a.b")
+        let search = try DocumentSearch("a.b", in: text, regex: false)
+        #expect(search.matches.map(\.range) == [2..<5, 10..<13])
+        #expect(search.replacingAll(in: text, with: "$1") == "👩‍💻 $1 A.B $1")
+    }
+
+    @Test func testRegexCapturesAndInvalidPatterns() throws {
+        let text = Array("👋 id=12\nid=34")
+        let search = try DocumentSearch(#"(id)=(\d+)"#, in: text, regex: true)
+        #expect(search.matches.map(\.range) == [2..<7, 8..<13])
+        #expect(search.replacingAll(in: text, with: "$2:$1") == "👋 12:id\n34:id")
+        #expect(throws: SlateError.self) { try DocumentSearch("(", in: text, regex: true) }
+        #expect(try DocumentSearch("", in: text, regex: true).matches.isEmpty)
+    }
+
+    @Test func testZeroWidthRegexNavigationAndUndoableReplacement() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("aba")
+            var panel = SearchPanel(replacing: true, origin: 1)
+            panel.query = "(?=a)"
+            panel.regex = true
+            panel.refresh(in: doc, from: panel.origin)
+            #expect(doc.cursor == 2)
+            panel.step(by: 1, in: doc)
+            #expect(doc.cursor == 0)
+            panel.step(by: -1, in: doc)
+            #expect(doc.cursor == 2)
+            let search = try #require(panel.search)
+            doc.replace(search.replacingAll(in: doc.text, with: "!"), in: 0..<doc.text.count)
+            #expect(String(doc.text) == "!ab!a")
+            doc.history(redoing: false)
+            #expect(String(doc.text) == "aba")
+        }
+    }
+
     @Test func testNewFileIsCreatedOnlyAfterEditAndSave() throws {
         try withTemporaryDirectory { directory in
             let path = directory.appendingPathComponent("notes.md")
