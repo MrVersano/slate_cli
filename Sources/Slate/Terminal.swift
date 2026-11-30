@@ -80,7 +80,7 @@ final class Terminal {
         // Ghostty sends Ctrl+A and Ctrl+E for Command+Left and Command+Right.
         1: "home", 5: "end", 7: "select-all",
         21: "delete-line", 23: "delete-word-backward",
-        15: "open", 16: "palette", 17: "quit", 3: "copy",
+        14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy",
         24: "cut", 22: "paste", 26: "undo", 25: "redo",
     ]
 

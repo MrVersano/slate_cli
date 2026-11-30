@@ -23,6 +23,79 @@ struct SlateTests {
         }
     }
 
+    @Test func testCreateNoteWritesBlankMarkdownAndRejectsDuplicates() throws {
+        try withTemporaryDirectory { directory in
+            let note = try Document.create(named: "Project notes", in: directory)
+            #expect(note.path == directory.appendingPathComponent("Project notes.md"))
+            #expect(try Data(contentsOf: note.path).isEmpty)
+            note.replace("# Project")
+            try note.save()
+            #expect(throws: SlateError.self) {
+                try Document.create(named: "Project notes.md", in: directory)
+            }
+            #expect(try String(contentsOf: note.path, encoding: .utf8) == "# Project")
+        }
+    }
+
+    @Test(arguments: ["", "   ", "../outside", "nested/note", ".md"])
+    func testCreateNoteRejectsInvalidNames(name: String) throws {
+        try withTemporaryDirectory { directory in
+            #expect(throws: SlateError.self) { try Document.create(named: name, in: directory) }
+            let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            #expect(entries.isEmpty)
+        }
+    }
+
+    @Test func testRenameFlushesEditsAndKeepsDocumentHistory() throws {
+        try withTemporaryDirectory { directory in
+            let original = directory.appendingPathComponent("original.markdown")
+            let renamed = directory.appendingPathComponent("new name.markdown")
+            try Data("before".utf8).write(to: original)
+            let doc = try Document(original)
+            doc.replace("after", in: 0..<doc.text.count)
+            try doc.rename(to: "new name")
+            #expect(doc.path == renamed.resolvingSymlinksInPath())
+            #expect(!FileManager.default.fileExists(atPath: original.path))
+            #expect(try String(contentsOf: renamed, encoding: .utf8) == "after")
+            doc.history(redoing: false)
+            try doc.save()
+            #expect(try String(contentsOf: renamed, encoding: .utf8) == "before")
+        }
+    }
+
+    @Test func testRenameRejectsExistingDestinationAndFolderPaths() throws {
+        try withTemporaryDirectory { directory in
+            let original = try Document.create(named: "original", in: directory)
+            let existing = try Document.create(named: "existing", in: directory)
+            existing.replace("keep this")
+            try existing.save()
+            #expect(throws: SlateError.self) { try original.rename(to: "existing") }
+            #expect(throws: SlateError.self) { try original.rename(to: "../outside") }
+            #expect(FileManager.default.fileExists(atPath: original.path.path))
+            #expect(try String(contentsOf: existing.path, encoding: .utf8) == "keep this")
+        }
+    }
+
+    @Test func testMoveToTrashPreservesPendingEdits() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document.create(named: directory.lastPathComponent, in: directory)
+            doc.replace("pending edit")
+            let trashed = try #require(try doc.moveToTrash())
+            defer { try? FileManager.default.removeItem(at: trashed) }
+            #expect(!FileManager.default.fileExists(atPath: doc.path.path))
+            #expect(try String(contentsOf: trashed, encoding: .utf8) == "pending edit")
+        }
+    }
+
+    @Test func testMoveToTrashRejectsExternalChanges() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document.create(named: "original", in: directory)
+            try Data("external edit".utf8).write(to: doc.path)
+            #expect(throws: SlateError.self) { try doc.moveToTrash() }
+            #expect(try String(contentsOf: doc.path, encoding: .utf8) == "external edit")
+        }
+    }
+
     @Test func testSavePreservesCRLFAndFilePermissions() throws {
         try withTemporaryDirectory { directory in
             let path = directory.appendingPathComponent("notes.md")

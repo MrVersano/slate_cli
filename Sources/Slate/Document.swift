@@ -13,7 +13,7 @@ final class Document {
         var anchor: Int?
     }
 
-    let path: URL
+    private(set) var path: URL
     private var saved: Data?
     private let newline: String
     private var state: Snapshot
@@ -30,9 +30,65 @@ final class Document {
         return min(anchor, cursor)..<max(anchor, cursor)
     }
 
-    init(_ path: URL) throws {
-        self.path = path.resolvingSymlinksInPath()
-        saved = try Self.read(self.path)
+    convenience init(_ path: URL) throws {
+        let resolved = path.resolvingSymlinksInPath()
+        try self.init(resolved, saved: Self.read(resolved))
+    }
+
+    static func create(named name: String, in directory: URL) throws -> Document {
+        let path = try notePath(named: name, in: directory, extension: "md")
+        let descriptor = open(path.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        if descriptor < 0, errno == EEXIST {
+            throw SlateError("\(path.lastPathComponent) already exists")
+        }
+        guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        _ = close(descriptor)
+        return try Document(path, saved: Data())
+    }
+
+    func rename(to name: String) throws {
+        let destination = try Self.notePath(named: name, in: path.deletingLastPathComponent(),
+                                            extension: path.pathExtension)
+        guard destination != path else { return }
+        try save()
+        guard let saved else { throw SlateError("Enter text to save this note before renaming it") }
+        guard try Self.read(path) == saved else {
+            throw SlateError("\(path.lastPathComponent) changed on disk")
+        }
+        guard renamex_np(path.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            let code = errno
+            if code == EEXIST { throw SlateError("\(destination.lastPathComponent) already exists") }
+            throw POSIXError(.init(rawValue: code) ?? .EIO)
+        }
+        path = destination
+    }
+
+    @discardableResult
+    func moveToTrash() throws -> URL? {
+        try save()
+        guard let saved else { return nil }
+        guard try Self.read(path) == saved else {
+            throw SlateError("\(path.lastPathComponent) changed on disk")
+        }
+        var trashedPath: NSURL?
+        try FileManager.default.trashItem(at: path, resultingItemURL: &trashedPath)
+        return trashedPath as URL?
+    }
+
+    private static func notePath(named name: String, in directory: URL, extension suffix: String) throws -> URL {
+        var stem = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ending = suffix.isEmpty ? "" : "." + suffix
+        if !ending.isEmpty, stem.lowercased().hasSuffix(ending.lowercased()) { stem.removeLast(ending.count) }
+        guard !stem.isEmpty, !stem.hasPrefix("."), !stem.contains("/"),
+              !stem.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+            throw SlateError("Enter a note name without a folder")
+        }
+        return directory.appendingPathComponent(stem + ending)
+    }
+
+    private init(_ path: URL, saved: Data?) throws {
+        self.path = path
+        self.saved = saved
         guard let contents = String(data: saved ?? Data(), encoding: .utf8) else {
             throw SlateError("\(path.lastPathComponent) contains invalid UTF-8")
         }
@@ -174,7 +230,7 @@ final class Document {
                 throw SlateError("\(path.lastPathComponent) changed on disk")
             }
             // A hard link creates a new file only if the destination is still absent.
-            let result = saved == nil ? link(temporary, path.path) : rename(temporary, path.path)
+            let result = saved == nil ? link(temporary, path.path) : Darwin.rename(temporary, path.path)
             guard result == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
             saved = data
         }

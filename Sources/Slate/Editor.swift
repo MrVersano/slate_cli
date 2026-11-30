@@ -57,7 +57,12 @@ enum Formatting: String, CaseIterable {
 final class Editor {
     private enum Picker: String {
         case open = "Open Markdown"
-        case format = "Format Markdown"
+        case commands = "Command palette"
+        case new = "New note"
+        case rename = "Rename file"
+        case delete = "Delete file"
+
+        var acceptsName: Bool { self == .new || self == .rename }
     }
 
     private let settings: Settings
@@ -119,6 +124,7 @@ final class Editor {
     private func open(_ picker: Picker) {
         self.picker = picker
         query = ""
+        status = ""
         if picker == .open {
             let extensions: Set<String> = ["md", "markdown", "mdown"]
             let manager = FileManager.default
@@ -145,8 +151,14 @@ final class Editor {
     }
 
     private func updateResults() {
+        if picker?.acceptsName == true || picker == .delete {
+            results = []
+            choice = 0
+            return
+        }
         let needle = query.folding(options: [.caseInsensitive], locale: nil)
-        let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue)
+        let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue) +
+            [Picker.rename.rawValue, Picker.delete.rawValue]
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
             let folded = label.folding(options: [.caseInsensitive], locale: nil)
             var pending = needle[...]
@@ -167,7 +179,13 @@ final class Editor {
     private func handle(_ key: Key, terminal: Terminal) {
         switch key {
         case .action("open"): open(.open)
-        case .action("palette"): if document != nil { open(.format) }
+        case .action("new"):
+            if picker == .open, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                createNote()
+            } else if picker != .new {
+                open(.new)
+            }
+        case .action("palette"): if document != nil { open(.commands) }
         default:
             if let picker {
                 handlePicker(key, picker: picker)
@@ -178,20 +196,45 @@ final class Editor {
     }
 
     private func handlePicker(_ key: Key, picker: Picker) {
+        if picker == .delete {
+            handleDeleteConfirmation(key)
+            return
+        }
         switch key {
         case .action("escape"):
-            if document != nil { self.picker = nil }
+            if document != nil {
+                self.picker = nil
+                status = ""
+            } else if picker == .new {
+                open(.open)
+            }
         case .text(let value):
             query += Self.clean(value).prefix { $0 != "\n" && $0 != "\t" }
+            if picker.acceptsName { status = "" }
             updateResults()
         case .action("backspace"):
             if !query.isEmpty { query.removeLast() }
+            if picker.acceptsName { status = "" }
             updateResults()
         case .action("up"):
             choice = max(0, choice - 1)
         case .action("down"):
             if !results.isEmpty { choice = min(results.count - 1, choice + 1) }
         case .action("enter"):
+            if picker == .new {
+                createNote()
+                return
+            }
+            if picker == .rename {
+                do {
+                    try document?.rename(to: query)
+                    self.picker = nil
+                    status = ""
+                } catch {
+                    status = error.localizedDescription
+                }
+                return
+            }
             guard results.indices.contains(choice) else { return }
             let label = results[choice]
             if picker == .open {
@@ -203,6 +246,12 @@ final class Editor {
                     status = error.localizedDescription
                     return
                 }
+            } else if label == Picker.rename.rawValue {
+                open(.rename)
+                return
+            } else if label == Picker.delete.rawValue {
+                open(.delete)
+                return
             } else if let document {
                 Formatting(rawValue: label)?.apply(to: document)
                 goalColumn = nil
@@ -210,6 +259,36 @@ final class Editor {
             self.picker = nil
         default:
             break
+        }
+    }
+
+    private func handleDeleteConfirmation(_ key: Key) {
+        switch key {
+        case .action("escape"):
+            picker = nil
+            status = ""
+        case .action("enter"):
+            do {
+                try document?.moveToTrash()
+                document = nil
+                goalColumn = nil
+                open(.open)
+            } catch {
+                status = error.localizedDescription
+            }
+        default:
+            break
+        }
+    }
+
+    private func createNote() {
+        guard flush() else { return }
+        do {
+            document = try Document.create(named: query, in: root)
+            goalColumn = nil
+            picker = nil
+        } catch {
+            status = error.localizedDescription
         }
     }
 
@@ -320,7 +399,7 @@ final class Editor {
             terminal.put(0, left, title, limit: body, style: slate_bold())
             cursor = drawDocument(doc, terminal: terminal, left: left, width: body, height: max(1, terminal.height - 4))
         }
-        let footer = status.isEmpty ? "Ctrl+O Open   Ctrl+P Format   Ctrl+Q Quit" : status
+        let footer = status.isEmpty ? "Ctrl+N New   Ctrl+O Open   Ctrl+P Commands   Ctrl+Q Quit" : status
         terminal.put(terminal.height - 1, left, footer, limit: body, style: slate_dim())
         if let picker { cursor = drawPicker(picker, terminal: terminal) }
         terminal.present(cursor: cursor)
@@ -396,9 +475,18 @@ final class Editor {
                          style: row == top ? slate_reverse() : 0)
         }
         terminal.put(top, left + 2, picker.rawValue, limit: box - 4, style: slate_reverse() | slate_bold())
+        if picker == .delete, let document {
+            terminal.put(top + 1, left + 2, relativePath(document.path), limit: box - 4)
+            terminal.put(top + 2, left + 2, "Enter Move to Trash   Esc Cancel", limit: box - 4, style: slate_dim())
+            terminal.put(top + 3, left + 2, status, limit: box - 4, style: slate_dim())
+            return nil
+        }
         var visibleQuery = query[...]
         while Terminal.columns(visibleQuery) > box - 7 { visibleQuery.removeFirst() }
         terminal.put(top + 1, left + 2, "› " + visibleQuery, limit: box - 4)
+        if picker == .open {
+            terminal.put(top + 2, left + 2, "Ctrl+N Create note", limit: box - 4, style: slate_dim())
+        }
         let start = max(0, choice - count + 1)
         for (index, result) in results.dropFirst(start).prefix(count).enumerated() {
             terminal.put(top + 3 + index, left + 2, result, limit: box - 4,
@@ -406,7 +494,12 @@ final class Editor {
         }
         if !status.isEmpty || results.isEmpty {
             let row = results.isEmpty ? top + 3 : top + 3 + count
-            terminal.put(row, left + 2, status.isEmpty ? "No matching files or commands" : status,
+            let hint = switch picker {
+            case .new: "Enter Create   Esc Cancel"
+            case .rename: "Enter Rename   Esc Cancel"
+            default: "No matching files or commands"
+            }
+            terminal.put(row, left + 2, status.isEmpty ? hint : status,
                          limit: box - 4, style: slate_dim())
         }
         return (top + 1, left + 4 + Terminal.columns(visibleQuery))

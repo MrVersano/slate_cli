@@ -26,12 +26,21 @@ Run `swift run slate notes.md` from the repository root during development. With
 
 A folder opens a fuzzy search for Markdown files, including files in subfolders. A new file path is saved after the first edit. Edits autosave after a brief pause and flush when switching files or quitting.
 
+Press Ctrl+N, enter a name without an extension, and press Enter to create and open a blank `.md` note. Slate saves it in the folder you launched with, or beside the file you launched with. Press Esc to cancel.
+
+In the file switcher, type a name and press Ctrl+N to create the note directly. Enter opens the selected search result.
+
+To rename the current file, press Ctrl+P and choose **Rename file**. Type the new name without its extension and press Enter. The file keeps its folder and extension.
+
+To delete the current file, press Ctrl+P and choose **Delete file**. Press Enter again to move it to the macOS Trash and return to the file switcher, or press Esc to cancel.
+
 ## Keyboard
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+O | Open the file switcher |
-| Ctrl+P | Open the formatting palette |
+| Ctrl+N | Create a Markdown note |
+| Ctrl+P | Open the command palette |
 | Ctrl+Q | Quit |
 | Shift+arrows | Select text |
 | Option+Left / Right | Jump by word. Add Shift to extend the selection |
