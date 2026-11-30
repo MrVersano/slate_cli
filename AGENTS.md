@@ -8,6 +8,10 @@ This directory currently contains only this guide. As you add the first modules,
 
 When you introduce a build system, document the commands for installing dependencies, running locally, building, and testing. State which directory to run each command from and list any required tools or environment variables. Use the project's dependency manifest or task runner as the source of truth for command names.
 
+## Release
+
+When the user says “release,” run `swift build -c release` from the repository root, install the resulting `slate` executable to `~/.local/bin/slate` using the install command in README.md, and verify that the global `slate` command resolves to the updated executable. Commit the changes included in the release.
+
 ## Coding Style and Naming
 
 Use the formatter and linter configured for the language you introduce. Document indentation and naming conventions when the first source files establish them. Choose names that describe each module's responsibility and keep formatting changes focused on the files you edit.
