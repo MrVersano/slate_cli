@@ -293,14 +293,51 @@ struct SlateTests {
         #expect(Markdown.fenceParts("~~~swift")?.marker == "~~~")
     }
 
+    @Test(arguments: ["    one two three", "  - one two three", "12. one two three", "\tone two three"])
+    func testWrappedLinesAlignWithContent(line: String) {
+        for source in [false, true] {
+            let parts = Markdown.segments(line, source: source, code: false)
+            let indent = Markdown.continuationIndent(line, code: false)
+            let rows = VisualLine.rows(for: parts, width: 13, continuationIndent: indent, showEnd: source)
+            #expect(indent == 4)
+            #expect(rows.count == 2)
+            #expect(rows.last?.glyphs.first?.column == 4)
+            #expect(rows.last?.glyphs.map(\.text).joined() == "three")
+        }
+    }
+
+    @Test func testWrappingKeepsSourceOffsetsAndSplitsLongWords() {
+        let rows = VisualLine.rows(for: [("hello abcdef", .strong)], width: 5,
+                                   continuationIndent: 0, showEnd: true)
+        #expect(rows.map(\.start) == [0, 6, 11])
+        #expect(rows.map { $0.glyphs.map(\.text).joined() } == ["hello", "abcde", "f"])
+        #expect(rows[1].column(at: 8) == 2)
+        #expect(rows[1].offset(at: 5, includingEnd: false) == 10)
+        #expect(rows[2].offset(at: 5, includingEnd: true) == 12)
+        #expect(rows[2].glyphs.first?.style == .strong)
+
+        let exact = VisualLine.rows(for: [("hello", .text)], width: 5, continuationIndent: 0, showEnd: true)
+        #expect(exact.map(\.start) == [0, 5])
+        let unwrapped = VisualLine.rows(for: [("hello abcdef", .text)], width: nil,
+                                       continuationIndent: 0, showEnd: true)
+        #expect(unwrapped.map(\.endColumn) == [12])
+    }
+
     @Test func testSettingsCreateDefaultsAndAcceptExistingConfiguration() throws {
         try withTemporaryDirectory { directory in
             let path = directory.appendingPathComponent(".slate.json")
-            #expect(try Settings.load(from: path).textWidth == 76)
+            let defaults = try Settings.load(from: path)
+            #expect(defaults.textWidth == 76)
+            #expect(defaults.wordWrap)
             try Data(#"{"text_width":88,"minimum_margin":2}"#.utf8).write(to: path)
             let settings = try Settings.load(from: path)
             #expect(settings.textWidth == 88)
             #expect(settings.minimumMargin == 2)
+            #expect(settings.wordWrap)
+            try Data(#"{"word_wrap":false}"#.utf8).write(to: path)
+            #expect(try !Settings.load(from: path).wordWrap)
+            try Data(#"{"word_wrap":0}"#.utf8).write(to: path)
+            #expect(throws: SlateError.self) { try Settings.load(from: path) }
             try Data(#"{"minimum_margin":true}"#.utf8).write(to: path)
             #expect(throws: SlateError.self) { try Settings.load(from: path) }
         }

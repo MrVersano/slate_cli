@@ -5,9 +5,10 @@ import Foundation
 struct Settings {
     var textWidth = 76
     var minimumMargin = 4
+    var wordWrap = true
 
     static func load(from path: URL) throws -> Settings {
-        let defaults = Data("{\n  \"text_width\": 76,\n  \"minimum_margin\": 4\n}\n".utf8)
+        let defaults = Data("{\n  \"text_width\": 76,\n  \"minimum_margin\": 4,\n  \"word_wrap\": true\n}\n".utf8)
         do {
             try defaults.write(to: path, options: .withoutOverwriting)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {}
@@ -26,8 +27,17 @@ struct Settings {
             }
             throw SlateError("\(key) must be an integer from \(range.lowerBound) to \(range.upperBound)")
         }
+        let wordWrap: Bool
+        if let value = values["word_wrap"] {
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+                throw SlateError("word_wrap must be a boolean")
+            }
+            wordWrap = number.boolValue
+        } else {
+            wordWrap = true
+        }
         return try Settings(textWidth: integer("text_width", default: 76, range: 20...240),
-                            minimumMargin: integer("minimum_margin", default: 4, range: 0...24))
+                            minimumMargin: integer("minimum_margin", default: 4, range: 0...24), wordWrap: wordWrap)
     }
 }
 

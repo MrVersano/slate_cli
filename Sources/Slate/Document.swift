@@ -21,6 +21,7 @@ final class Document {
     private var redo: [Snapshot] = []
     var deadline: TimeInterval?
     var top = 0
+    var topPart = 0
     var left = 0
 
     var text: [Character] { state.text }

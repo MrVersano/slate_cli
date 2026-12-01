@@ -65,7 +65,8 @@ final class Editor {
         var acceptsName: Bool { self == .new || self == .rename }
     }
 
-    private let settings: Settings
+    private var settings: Settings
+    private static let toggleWordWrap = "Toggle word wrap"
     private let root: URL
     private var document: Document?
     private var picker: Picker?
@@ -166,7 +167,7 @@ final class Editor {
         }
         let search = SwitcherSearch(query)
         let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue) +
-            [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace"]
+            [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace", Self.toggleWordWrap]
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
             let folded = SwitcherSearch.fold(label)
             var score = search.fuzzyScore(in: folded)
@@ -203,7 +204,7 @@ final class Editor {
             } else if let picker {
                 handlePicker(key, picker: picker)
             } else if let document {
-                edit(key, doc: document, page: max(1, terminal.height - 5))
+                edit(key, doc: document, page: max(1, terminal.height - 5), width: bodyWidth(in: terminal))
             }
         }
     }
@@ -320,6 +321,12 @@ final class Editor {
             } else if label == "Find" || label == "Find and replace" {
                 openSearch(replacing: label == "Find and replace")
                 return
+            } else if label == Self.toggleWordWrap {
+                settings.wordWrap.toggle()
+                document?.topPart = 0
+                document?.left = 0
+                goalColumn = nil
+                status = settings.wordWrap ? "Word wrap on" : "Word wrap off"
             } else if label == Picker.rename.rawValue {
                 open(.rename)
                 return
@@ -373,7 +380,7 @@ final class Editor {
         })
     }
 
-    private func edit(_ key: Key, doc: Document, page: Int) {
+    private func edit(_ key: Key, doc: Document, page: Int, width: Int) {
         switch key {
         case .text(let value):
             goalColumn = nil
@@ -393,7 +400,7 @@ final class Editor {
                 let edge = step < 0 ? selection.lowerBound : selection.upperBound
                 doc.move(selecting || selection.isEmpty ? doc.cursor + step : edge, selecting: selecting)
             case "home", "end", "up", "down", "page-up", "page-down":
-                navigate(action, doc: doc, selecting: selecting, page: page)
+                navigate(action, doc: doc, selecting: selecting, page: page, width: width)
             case "word-left", "word-right":
                 doc.moveByWord(forward: action == "word-right", selecting: selecting)
             case "document-start", "document-end":
@@ -435,7 +442,7 @@ final class Editor {
         }
     }
 
-    private func navigate(_ action: String, doc: Document, selecting: Bool, page: Int) {
+    private func navigate(_ action: String, doc: Document, selecting: Bool, page: Int, width: Int) {
         let layout = DocumentLayout(doc.text)
         let row = layout.row(at: doc.cursor)
         let start = layout.starts[row]
@@ -443,10 +450,35 @@ final class Editor {
             doc.move(start + (action == "home" ? 0 : layout.lines[row].count), selecting: selecting)
             return
         }
+        let step = (action.hasPrefix("page-") ? page : 1) * (action.hasSuffix("up") ? -1 : 1)
+        if settings.wordWrap {
+            let display = displayLines(layout, doc: doc, width: width, from: max(0, row - abs(step)), through: row + abs(step))
+            let active = display.lastIndex { $0.line == row && $0.start <= doc.cursor }!
+            let goal = goalColumn ?? min(width - 1, display[active].visual.column(at: doc.cursor - start))
+            goalColumn = goal
+            let target = active + step
+            guard display.indices.contains(target) else {
+                doc.move(target < 0 ? 0 : doc.text.count, selecting: selecting)
+                return
+            }
+            let line = display[target]
+            var visual = line.visual
+            var includingEnd = line.lastPart
+            if !line.source {
+                // Moving onto a rendered line makes its Markdown source visible.
+                let rows = VisualLine.rows(for: [(String(layout.lines[line.line]), .text)], width: width,
+                                           continuationIndent: line.continuationIndent, showEnd: true)
+                let part = min(line.part, rows.count - 1)
+                visual = rows[part]
+                includingEnd = part == rows.count - 1
+            }
+            let offset = visual.offset(at: goal, includingEnd: includingEnd)
+            doc.move(layout.starts[line.line] + offset, selecting: selecting)
+            return
+        }
         let goal = goalColumn ?? Terminal.columns(doc.text[start..<doc.cursor])
         goalColumn = goal
-        let step = action.hasPrefix("page-") ? page : 1
-        let target = row + (action.hasSuffix("up") ? -step : step)
+        let target = row + step
         guard layout.lines.indices.contains(target) else {
             doc.move(target < 0 ? 0 : doc.text.count, selecting: selecting)
             return
@@ -462,10 +494,14 @@ final class Editor {
         doc.move(offset, selecting: selecting)
     }
 
+    private func bodyWidth(in terminal: Terminal) -> Int {
+        let margin = min(settings.minimumMargin, max(0, (terminal.width - 12) / 2))
+        return max(1, min(settings.textWidth, terminal.width - 2 * margin))
+    }
+
     private func draw(_ terminal: Terminal) {
         terminal.clear()
-        let margin = min(settings.minimumMargin, max(0, (terminal.width - 12) / 2))
-        let body = max(1, min(settings.textWidth, terminal.width - 2 * margin))
+        let body = bodyWidth(in: terminal)
         let left = (terminal.width - body) / 2
         var cursor: (Int, Int)?
         if let doc = document {
@@ -482,15 +518,26 @@ final class Editor {
         terminal.present(cursor: cursor)
     }
 
-    private func drawDocument(_ doc: Document, terminal: Terminal, left: Int, width: Int, height: Int) -> (Int, Int) {
-        let layout = DocumentLayout(doc.text)
+    private struct DisplayLine {
+        let line: Int
+        let part: Int
+        let start: Int
+        let lastPart: Bool
+        let newline: Int?
+        let source: Bool
+        let continuationIndent: Int
+        let visual: VisualLine
+    }
+
+    private func displayLines(
+        _ layout: DocumentLayout, doc: Document, width: Int, from firstLine: Int, through lastLine: Int
+    ) -> [DisplayLine] {
         let active = layout.row(at: doc.cursor)
-        let column = Terminal.columns(doc.text[layout.starts[active]..<doc.cursor])
-        doc.top = max(0, min(doc.top, active), active - height + 1)
-        doc.left = max(0, min(doc.left, column), column - width + 1)
         let selection = doc.selection
+        var display: [DisplayLine] = []
         var fence: String?
-        for index in 0..<min(layout.lines.count, doc.top + height) {
+        for index in 0...min(lastLine, layout.lines.count - 1) {
+            // Earlier lines are only needed to establish the open code fence.
             let line = String(layout.lines[index])
             let code = fence != nil
             var fenceLine = false
@@ -506,39 +553,60 @@ final class Editor {
                     fenceLine = true
                 }
             }
-            guard index >= doc.top else { continue }
-            let row = index - doc.top + 2
+            guard index >= firstLine else { continue }
             let start = layout.starts[index]
             let end = start + layout.lines[index].count
             let source = index == active || (!selection.isEmpty && selection.lowerBound <= end && selection.upperBound > start)
-            let scroll = index == active ? doc.left : 0
-            if !fenceLine || source {
-                let parts = Markdown.segments(line, source: source, code: code)
-                var offset = start
-                var column = 0
-                for part in parts {
-                    for character in part.text {
-                        let (glyph, size) = Terminal.glyph(character, at: column)
-                        let visible = column - scroll
-                        if visible >= 0 && visible + size <= width {
-                            let highlighted = source && selection.contains(offset) ? slate_reverse() : 0
-                            let style = terminal.styles[part.style, default: 0] | highlighted
-                            terminal.put(row, left + visible, glyph, limit: width - visible, style: style)
-                        }
-                        column += size
-                        offset += 1
-                    }
-                    if column - scroll >= width { break }
+            let parts = fenceLine && !source ? [] : Markdown.segments(line, source: source, code: code)
+            let indent = settings.wordWrap ? Markdown.continuationIndent(line, code: code || fenceLine) : 0
+            let rows = VisualLine.rows(for: parts, width: settings.wordWrap ? width : nil,
+                                       continuationIndent: indent, showEnd: source)
+            for (part, visual) in rows.enumerated() {
+                let lastPart = part == rows.count - 1
+                let newline = lastPart && index + 1 < layout.lines.count ? end : nil
+                display.append(DisplayLine(line: index, part: part, start: start + visual.start, lastPart: lastPart,
+                                           newline: newline,
+                                           source: source, continuationIndent: indent, visual: visual))
+            }
+        }
+        return display
+    }
+
+    private func drawDocument(_ doc: Document, terminal: Terminal, left: Int, width: Int, height: Int) -> (Int, Int) {
+        let layout = DocumentLayout(doc.text)
+        let activeLine = layout.row(at: doc.cursor)
+        let firstLine = max(0, activeLine - height + 1)
+        let display = displayLines(layout, doc: doc, width: width, from: firstLine, through: activeLine + height)
+        let active = display.lastIndex { $0.line == activeLine && $0.start <= doc.cursor }!
+        let column = display[active].visual.column(at: doc.cursor - layout.starts[activeLine])
+        let previousTop = display.lastIndex {
+            $0.line < doc.top || ($0.line == doc.top && $0.part <= doc.topPart)
+        } ?? 0
+        let top = max(0, min(previousTop, active), active - height + 1)
+        doc.top = display[top].line
+        doc.topPart = display[top].part
+        doc.left = settings.wordWrap ? 0 : max(0, min(doc.left, column), column - width + 1)
+        let selection = doc.selection
+        for (index, line) in display.dropFirst(top).prefix(height).enumerated() {
+            let row = index + 2
+            let scroll = line.line == activeLine ? doc.left : 0
+            for (offset, glyph) in line.visual.glyphs.enumerated() {
+                let visible = glyph.column - scroll
+                guard visible < width else { break }
+                if visible >= 0 && visible + glyph.width <= width {
+                    let highlighted = line.source && selection.contains(line.start + offset) ? slate_reverse() : 0
+                    let style = terminal.styles[glyph.style, default: 0] | highlighted
+                    terminal.put(row, left + visible, glyph.text, limit: width - visible, style: style)
                 }
             }
-            if index + 1 < layout.lines.count, selection.contains(end) {
-                let cursor = Terminal.columns(line) - scroll
+            if let newline = line.newline, selection.contains(newline) {
+                let cursor = line.visual.endColumn - scroll
                 if (0..<width).contains(cursor) {
                     terminal.put(row, left + cursor, " ", limit: 1, style: slate_reverse())
                 }
             }
         }
-        return (active - doc.top + 2, left + column - doc.left)
+        return (active - top + 2, left + min(width - 1, column - doc.left))
     }
 
     private func drawSearch(_ panel: SearchPanel, terminal: Terminal) -> (Int, Int)? {

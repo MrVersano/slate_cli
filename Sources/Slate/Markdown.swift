@@ -8,7 +8,8 @@ enum Markdown {
     typealias Segment = (text: String, style: Style)
 
     static let fence = try! NSRegularExpression(pattern: #"^ {0,3}(`{3,}|~{3,})(.*)$"#)
-    private static let prefix = try! NSRegularExpression(pattern: #"^( {0,3})(#{1,6} +|> ?|[-*+] +|\d+[.)] +)"#)
+    private static let prefix = try! NSRegularExpression(pattern: #"^( {0,3})(#{1,6} +|> ?)"#)
+    private static let listPrefix = try! NSRegularExpression(pattern: #"^([ \t]*)((?:[-*+]|[0-9]+[.)])[ \t]+)"#)
     private static let inline = try! NSRegularExpression(
         pattern: #"(`+)(.+?)\1|(?<!\w)(\*\*|__|\*|_|~~)(?=\S)(.+?)(?<=\S)\3|\[([^\]]+)\]\(([^)]+)\)"#
     )
@@ -20,6 +21,14 @@ enum Markdown {
         return (source.substring(with: match.range(at: 1)), source.substring(with: match.range(at: 2)))
     }
 
+    static func continuationIndent(_ line: String, code: Bool) -> Int {
+        if !code, let match = listPrefix.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+           let range = Range(match.range, in: line) {
+            return Terminal.columns(line[range])
+        }
+        return Terminal.columns(line.prefix { $0 == " " || $0 == "\t" })
+    }
+
     static func segments(_ line: String, source: Bool, code: Bool) -> [Segment] {
         if code || fenceParts(line) != nil { return [(line, .code)] }
         let string = line as NSString
@@ -27,7 +36,7 @@ enum Markdown {
         var parts: [Segment] = []
         var base = Style.text
         var start = 0
-        if let match = prefix.firstMatch(in: line, range: full) {
+        if let match = prefix.firstMatch(in: line, range: full) ?? listPrefix.firstMatch(in: line, range: full) {
             parts.append((string.substring(with: match.range(at: 1)), base))
             let marker = string.substring(with: match.range(at: 2))
             start = match.range.length
@@ -38,7 +47,7 @@ enum Markdown {
                 parts.append((source ? marker : "│ ", .marker))
                 base = .quote
             } else {
-                parts.append((source || marker.first?.isNumber == true ? marker : "• ", .marker))
+                parts.append((source || marker.first?.isNumber == true ? marker : "•" + marker.dropFirst(), .marker))
             }
         }
         for match in inline.matches(in: line, range: NSRange(location: start, length: full.length - start)) {

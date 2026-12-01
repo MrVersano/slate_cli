@@ -90,7 +90,9 @@ If your terminal provides custom key mappings, use these sequences for shortcuts
 
 ## Settings
 
-Slate creates `~/.slate.json` on first launch. Set `text_width` to change the document column width (default 76) and `minimum_margin` to change the minimum padding on each side (default 4). Restart Slate to apply changes.
+Slate creates `~/.slate.json` on first launch. Set `text_width` to change the document column width (default 76) and `minimum_margin` to change the minimum padding on each side (default 4). Set `word_wrap` to `false` to disable the default word wrapping. Restart Slate to apply changes.
+
+Press Ctrl+P and choose **Toggle word wrap** to change wrapping for the current session. Wrapped lines continue at their original indentation. List items continue beneath the text after the bullet or number. Wrapping leaves the Markdown file unchanged.
 
 ## Development
 
