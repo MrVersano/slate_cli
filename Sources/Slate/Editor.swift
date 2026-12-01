@@ -139,7 +139,6 @@ final class Editor {
         if picker == .open {
             previews.removeAll()
             searchableLines.removeAll()
-            let extensions: Set<String> = ["md", "markdown", "mdown"]
             let manager = FileManager.default
             let walker = manager.enumerator(atPath: root.path)
             var entries: [(path: String, folded: String, modified: Date)] = []
@@ -147,7 +146,7 @@ final class Editor {
                 let url = root.appendingPathComponent(relative)
                 if url.lastPathComponent.hasPrefix(".") {
                     walker?.skipDescendants()
-                } else if extensions.contains(url.pathExtension.lowercased()) {
+                } else if Self.noteExtensions.contains(url.pathExtension.lowercased()) {
                     var directory: ObjCBool = false
                     if manager.fileExists(atPath: url.path, isDirectory: &directory), !directory.boolValue {
                         let modified: Date
@@ -167,6 +166,14 @@ final class Editor {
             }.map(\.path)
         }
         updateResults()
+    }
+
+    private static let noteExtensions: Set<String> = ["md", "markdown", "mdown"]
+
+    static func noteDisplayPath(_ path: String) -> String {
+        let fileExtension = (path as NSString).pathExtension
+        guard noteExtensions.contains(fileExtension.lowercased()) else { return path }
+        return String(path.dropLast(fileExtension.count + 1))
     }
 
     private func relativePath(_ url: URL) -> String {
@@ -595,7 +602,7 @@ final class Editor {
         let left = (terminal.width - body) / 2
         var cursor: (Int, Int)?
         if let doc = document {
-            let title = relativePath(doc.path) + (doc.deadline == nil ? "" : "  •")
+            let title = Self.noteDisplayPath(relativePath(doc.path)) + (doc.deadline == nil ? "" : "  •")
             terminal.put(0, left, title, limit: body, style: slate_bold())
             cursor = drawDocument(doc, terminal: terminal, left: left, width: body, height: max(1, terminal.height - (searchPanel == nil ? 4 : 7)))
         }
@@ -749,7 +756,8 @@ final class Editor {
         for (index, result) in results.dropFirst(start).prefix(count).enumerated() {
             let row = top + 3 + index * rowsPerResult
             let style: Int32 = start + index == choice ? slate_reverse() : 0
-            terminal.put(row, left + 2, result, limit: box - 4, style: style)
+            let label = picker == .open ? Self.noteDisplayPath(result) : result
+            terminal.put(row, left + 2, label, limit: box - 4, style: style)
             if rowsPerResult == 2 {
                 if matchingPreviews[result] == nil, previews[result] == nil {
                     previews[result] = Document.preview(at: root.appendingPathComponent(result))

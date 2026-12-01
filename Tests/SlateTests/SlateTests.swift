@@ -494,6 +494,15 @@ struct SlateTests {
         #expect(unwrapped.map(\.endColumn) == [12])
     }
 
+    @Test func testNoteDisplayPathHidesOnlyTheFinalMarkdownExtension() {
+        #expect(Editor.noteDisplayPath("Meeting.md") == "Meeting")
+        #expect(Editor.noteDisplayPath("archive.md/Meeting.v2.MD") == "archive.md/Meeting.v2")
+        #expect(Editor.noteDisplayPath("Meeting.markdown") == "Meeting")
+        #expect(Editor.noteDisplayPath("Meeting.mdown") == "Meeting")
+        #expect(Editor.noteDisplayPath("Meeting.txt") == "Meeting.txt")
+        #expect(Editor.noteDisplayPath("archive.md/Meeting") == "archive.md/Meeting")
+    }
+
     @Test func testEmptySwitcherSortsByModificationDateOrAlphabetically() throws {
         try withTemporaryDirectory { directory in
             for (name, timestamp) in [("B.md", 100), ("apple.md", 200), ("Z.md", 200)] {
