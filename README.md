@@ -53,6 +53,8 @@ Search is case-sensitive. Press Ctrl+R in either panel to toggle regular express
 | Ctrl+F | Find in the current note |
 | Ctrl+T | Find and replace in the current note |
 | Ctrl+O | Open the file switcher |
+| Ctrl+Enter | Open the Markdown link under the cursor |
+| Left click on a link | Open the link in a terminal with mouse reporting |
 | Alt+[ | Go back to the previous note |
 | Alt+] | Go forward to the next note |
 | Command+Shift+[ / Command+Shift+] | Go back / forward when forwarded by the terminal |
@@ -87,6 +89,7 @@ If your terminal provides custom key mappings, use these sequences for shortcuts
 | Command+C / X / V | Hex `03` / `18` / `16` |
 | Command+Z | Hex `1a` or Esc `[122;9u` |
 | Command+O / P | Hex `0f` / `10` |
+| Ctrl+Enter | Esc `[13;5u` |
 | Alt+[ / Alt+] | Esc `[` / Esc `]` |
 | Command+Shift+[ / Command+Shift+] | Esc `[91;10u` / Esc `[93;10u` |
 | Command+Backspace | Hex `15` |
@@ -107,6 +110,8 @@ keybind = cmd+shift+bracket_right=csi:93;10u
 ```
 
 [Ghostty keybindings documentation](https://ghostty.org/docs/config/keybind)
+
+If Ghostty sends plain Enter for Ctrl+Enter, add `keybind = ctrl+enter=csi:13;5u` to your Ghostty configuration and reload it.
 
 ## Settings
 

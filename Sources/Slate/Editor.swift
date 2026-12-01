@@ -84,6 +84,7 @@ final class Editor {
     private var results: [String] = []
     private var status = ""
     private var goalColumn: Int?
+    private var visibleLinks: [Int: [(columns: Range<Int>, destination: String)]] = [:]
 
     init(path: URL, settings: Settings) throws {
         self.settings = settings
@@ -193,6 +194,11 @@ final class Editor {
 
     private func handle(_ key: Key, terminal: Terminal) {
         switch key {
+        case .click(let row, let column):
+            guard picker == nil, searchPanel == nil, let document,
+                  let link = visibleLinks[row]?.first(where: { $0.columns.contains(column) }),
+                  let url = document.linkURL(for: link.destination) else { return }
+            openLink(url)
         case .action("open"): open(.open)
         case .action("note-back"): navigateNotes(forward: false)
         case .action("note-forward"): navigateNotes(forward: true)
@@ -434,8 +440,14 @@ final class Editor {
         })
     }
 
+    private func openLink(_ url: URL) {
+        status = NSWorkspace.shared.open(url) ? "" : "Could not open link"
+    }
+
     private func edit(_ key: Key, doc: Document, page: Int, width: Int) {
         switch key {
+        case .click:
+            break
         case .text(let value):
             goalColumn = nil
             let value = Self.clean(value)
@@ -464,6 +476,12 @@ final class Editor {
             case "delete-word-backward": doc.deleteWordBackward()
             case "delete-line": doc.deleteLine()
             case "enter": doc.insertNewline()
+            case "open-link":
+                guard let url = doc.linkAtCursor() else {
+                    status = "No link at cursor"
+                    return
+                }
+                openLink(url)
             case "tab": doc.indentLine()
             case "unindent": doc.unindentLine()
             case "backspace", "delete":
@@ -521,7 +539,7 @@ final class Editor {
             var includingEnd = line.lastPart
             if !line.source {
                 // Moving onto a rendered line makes its Markdown source visible.
-                let rows = VisualLine.rows(for: [(String(layout.lines[line.line]), .text)], width: width,
+                let rows = VisualLine.rows(for: [Markdown.Segment(String(layout.lines[line.line]), .text)], width: width,
                                            continuationIndent: line.continuationIndent, showEnd: true)
                 let part = min(line.part, rows.count - 1)
                 visual = rows[part]
@@ -556,6 +574,7 @@ final class Editor {
 
     private func draw(_ terminal: Terminal) {
         terminal.clear()
+        visibleLinks.removeAll(keepingCapacity: true)
         let body = bodyWidth(in: terminal)
         let left = (terminal.width - body) / 2
         var cursor: (Int, Int)?
@@ -640,6 +659,10 @@ final class Editor {
                     let highlighted = line.source && selection.contains(line.start + offset) ? slate_reverse() : 0
                     let style = terminal.styles[glyph.style, default: 0] | highlighted
                     terminal.put(row, left + visible, glyph.text, limit: width - visible, style: style)
+                    if let destination = glyph.destination, glyph.width > 0, row < terminal.height - 1 {
+                        let column = left + visible
+                        visibleLinks[row, default: []].append((column..<(column + glyph.width), destination))
+                    }
                 }
             }
             if let newline = line.newline, selection.contains(newline) {

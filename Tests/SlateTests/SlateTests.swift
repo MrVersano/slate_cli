@@ -393,9 +393,66 @@ struct SlateTests {
         ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
         ("[122;9u", "undo"), ("[122;5u", "undo"),
         ("[Z", "unindent"), ("[9;2u", "unindent"),
+        ("[13;5u", "open-link"), ("[27;5;13~", "open-link"),
     ])
     func testModifiedTerminalKeys(sequence: String, action: String) {
         #expect(Terminal.escapeAction(sequence) == action)
+    }
+
+    @Test func testTerminalMouseCoordinates() {
+        let press = Terminal.mouseEvent("[<0;32;4M")
+        #expect(press?.row == 3)
+        #expect(press?.column == 31)
+        #expect(press?.pressed == true)
+        #expect(Terminal.mouseEvent("[<0;32;4m")?.pressed == false)
+        #expect(Terminal.mouseEvent("[<1;32;4m") == nil)
+        #expect(Terminal.mouseEvent("[<0;0;4m") == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func testWrappedLinkGlyphsKeepTheirDestinations(source: Bool) {
+        let line = "- **see** [wrapped label](first.md) and [second](second.md)"
+        let parts = Markdown.segments(line, source: source, code: false)
+        let rows = VisualLine.rows(for: parts, width: 8, continuationIndent: 2, showEnd: source)
+        let glyphs = rows.flatMap(\.glyphs)
+        let first = glyphs.filter { $0.destination == "first.md" }.map(\.text).joined()
+        let second = glyphs.filter { $0.destination == "second.md" }.map(\.text).joined()
+        #expect(first.filter { !$0.isWhitespace } == (source ? "[wrappedlabel](first.md)" : "wrappedlabel"))
+        #expect(second == (source ? "[second](second.md)" : "second"))
+        #expect(rows.filter { $0.glyphs.contains { $0.destination == "first.md" } }.count > 1)
+        #expect(glyphs.filter { $0.style == .strong }.allSatisfy { $0.destination == nil })
+    }
+
+    @Test func testLinkAtCursor() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            #expect(doc.linkAtCursor() == nil)
+            let first = "[site](https://example.com)"
+            let second = "[note](other%20note.md)"
+            doc.replace("👋 \(first) and \(second)\n")
+
+            doc.move("👋 [si".count)
+            #expect(doc.linkAtCursor()?.absoluteString == "https://example.com")
+            doc.move("👋 [site](https://".count)
+            #expect(doc.linkAtCursor()?.absoluteString == "https://example.com")
+            doc.move("👋 \(first)".count)
+            #expect(doc.linkAtCursor() == nil)
+            doc.move("👋 \(first) and [n".count)
+            #expect(doc.linkAtCursor()?.path == directory.appendingPathComponent("other note.md").path)
+        }
+    }
+
+    @Test func testLinkAtCursorIgnoresCode() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("`[site](https://example.com)`\n~~~md\n[site](https://example.com)\n~~~\n[site](https://example.com)")
+            doc.move(3)
+            #expect(doc.linkAtCursor() == nil)
+            doc.move("`[site](https://example.com)`\n~~~md\n[si".count)
+            #expect(doc.linkAtCursor() == nil)
+            doc.move(doc.text.count - 1)
+            #expect(doc.linkAtCursor()?.absoluteString == "https://example.com")
+        }
     }
 
     @Test func testMarkdownRendersInactiveLinesAndPreservesActiveSource() {
@@ -421,7 +478,7 @@ struct SlateTests {
     }
 
     @Test func testWrappingKeepsSourceOffsetsAndSplitsLongWords() {
-        let rows = VisualLine.rows(for: [("hello abcdef", .strong)], width: 5,
+        let rows = VisualLine.rows(for: [Markdown.Segment("hello abcdef", .strong)], width: 5,
                                    continuationIndent: 0, showEnd: true)
         #expect(rows.map(\.start) == [0, 6, 11])
         #expect(rows.map { $0.glyphs.map(\.text).joined() } == ["hello", "abcde", "f"])
@@ -430,9 +487,9 @@ struct SlateTests {
         #expect(rows[2].offset(at: 5, includingEnd: true) == 12)
         #expect(rows[2].glyphs.first?.style == .strong)
 
-        let exact = VisualLine.rows(for: [("hello", .text)], width: 5, continuationIndent: 0, showEnd: true)
+        let exact = VisualLine.rows(for: [Markdown.Segment("hello", .text)], width: 5, continuationIndent: 0, showEnd: true)
         #expect(exact.map(\.start) == [0, 5])
-        let unwrapped = VisualLine.rows(for: [("hello abcdef", .text)], width: nil,
+        let unwrapped = VisualLine.rows(for: [Markdown.Segment("hello abcdef", .text)], width: nil,
                                        continuationIndent: 0, showEnd: true)
         #expect(unwrapped.map(\.endColumn) == [12])
     }

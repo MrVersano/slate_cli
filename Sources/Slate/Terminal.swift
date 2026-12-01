@@ -5,9 +5,11 @@ import Foundation
 enum Key {
     case text(String)
     case action(String)
+    case click(row: Int, column: Int)
 }
 
 final class Terminal {
+    private var mouseDown: (row: Int, column: Int)?
     var height: Int { Int(slate_rows()) }
     var width: Int { Int(slate_cols()) }
     private(set) var styles: [Markdown.Style: Int32] = [
@@ -23,6 +25,8 @@ final class Terminal {
         set_escdelay(35)
         noecho()
         keypad(stdscr, true)
+        // Read complete SGR reports ourselves, including the prefix in Ghostty's terminfo.
+        keyok(KEY_MOUSE, false)
         wtimeout(stdscr, 75)
         if has_colors() {
             start_color()
@@ -39,13 +43,13 @@ final class Terminal {
                 }
             }
         }
-        fputs("\u{1b}[?2004h", stdout)
+        fputs("\u{1b}[?2004h\u{1b}[?1006h\u{1b}[?1000h", stdout)
         fflush(stdout)
     }
 
 
     deinit {
-        fputs("\u{1b}[?2004l", stdout)
+        fputs("\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?2004l", stdout)
         fflush(stdout)
         endwin()
     }
@@ -107,7 +111,7 @@ final class Terminal {
     private func readEscape() -> Key? {
         wtimeout(stdscr, 35)
         var sequence = ""
-        for _ in 0..<16 {
+        for _ in 0..<32 {
             var value: wint_t = 0
             let result = slate_read(&value)
             if result == KEY_CODE_YES {
@@ -131,7 +135,29 @@ final class Terminal {
         }
         wtimeout(stdscr, 75)
         if sequence == "[200~" { return .text(readPaste()) }
+        if sequence.hasPrefix("[<") {
+            guard let event = Self.mouseEvent(sequence) else {
+                mouseDown = nil
+                return nil
+            }
+            let position = (row: event.row, column: event.column)
+            if event.pressed {
+                mouseDown = position
+                return nil
+            }
+            defer { mouseDown = nil }
+            guard let mouseDown, mouseDown == position else { return nil }
+            return .click(row: position.row, column: position.column)
+        }
         return Self.escapeAction(sequence).map(Key.action)
+    }
+
+    static func mouseEvent(_ sequence: String) -> (row: Int, column: Int, pressed: Bool)? {
+        guard sequence.hasPrefix("[<"), let end = sequence.last, end == "M" || end == "m" else { return nil }
+        let fields = sequence.dropFirst(2).dropLast().split(separator: ";", omittingEmptySubsequences: false)
+        guard fields.count == 3, fields[0] == "0",
+              let column = Int(fields[1]), let row = Int(fields[2]), column > 0, row > 0 else { return nil }
+        return (row - 1, column - 1, end == "M")
     }
 
     static func escapeAction(_ sequence: String) -> String? {
@@ -139,6 +165,7 @@ final class Terminal {
         case "[", "[91;3u", "[27;3;91~", "[91;10u", "[91:123;10u": return "note-back"
         case "]", "[93;3u", "[27;3;93~", "[93;10u", "[93:125;10u": return "note-forward"
         case "[Z", "[9;2u": return "unindent"
+        case "[13;5u", "[27;5;13~": return "open-link"
         case "\u{8}", "\u{7f}", "[127;3u": return "delete-word-backward"
         case "[127;9u": return "delete-line"
         case "b", "[1;3D", "[1;5D": return "word-left"

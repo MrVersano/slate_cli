@@ -154,6 +154,26 @@ final class Document {
         replace("", in: range)
     }
 
+    func linkAtCursor() -> URL? {
+        let layout = DocumentLayout(text)
+        let row = layout.row(at: cursor)
+        var fence: String?
+        for line in layout.lines[..<row] {
+            Markdown.updateFence(&fence, with: String(line))
+        }
+        let line = String(layout.lines[row])
+        guard fence == nil, !Markdown.updateFence(&fence, with: line),
+              let destination = Markdown.linkDestination(in: line, at: cursor - layout.starts[row])
+        else { return nil }
+        return linkURL(for: destination)
+    }
+
+    func linkURL(for destination: String) -> URL? {
+        let destination = destination.trimmingCharacters(in: .whitespaces)
+        guard !destination.isEmpty else { return nil }
+        return URL(string: destination, relativeTo: path)?.absoluteURL
+    }
+
     func insertNewline() {
         guard selection.isEmpty, cursor == text.count || text[cursor] == "\n" else {
             replace("\n")

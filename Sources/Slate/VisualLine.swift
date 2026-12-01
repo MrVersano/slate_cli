@@ -4,6 +4,7 @@ struct VisualLine {
         let column: Int
         let width: Int
         let style: Markdown.Style
+        let destination: String?
     }
 
     let start: Int
@@ -25,7 +26,7 @@ struct VisualLine {
     static func rows(
         for segments: [Markdown.Segment], width: Int?, continuationIndent: Int, showEnd: Bool
     ) -> [Self] {
-        let characters = segments.flatMap { part in part.text.map { ($0, part.style) } }
+        let characters = segments.flatMap { part in part.text.map { ($0, part.style, part.destination) } }
         let limit = width ?? Int.max
         let hanging = min(continuationIndent, max(0, limit - 2))
         var rows: [Self] = []
@@ -36,12 +37,12 @@ struct VisualLine {
             var column = indent
             var wordBreak = 0
             var hasWord = false
-            for (character, style) in characters.dropFirst(start) {
+            for (character, style, destination) in characters.dropFirst(start) {
                 let (text, size) = Terminal.glyph(character, at: column)
                 if column + size > limit, !glyphs.isEmpty {
                     if character.isWhitespace, hasWord {
                         // Keep a separator at the wrap boundary without drawing it outside the row.
-                        glyphs.append(Glyph(text: "", column: column, width: 0, style: style))
+                        glyphs.append(Glyph(text: "", column: column, width: 0, style: style, destination: destination))
                     } else if wordBreak > 0 {
                         glyphs.removeLast(glyphs.count - wordBreak)
                     }
@@ -49,7 +50,8 @@ struct VisualLine {
                 }
                 let fits = column + size <= limit
                 let glyphWidth = fits ? size : limit - column
-                glyphs.append(Glyph(text: fits ? text : "�", column: column, width: glyphWidth, style: style))
+                glyphs.append(Glyph(text: fits ? text : "�", column: column, width: glyphWidth,
+                                    style: style, destination: destination))
                 if character.isWhitespace, hasWord { wordBreak = glyphs.count }
                 if !character.isWhitespace, column >= continuationIndent || !rows.isEmpty {
                     hasWord = true
