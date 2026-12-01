@@ -10,6 +10,51 @@ struct SlateTests {
         try test(url)
     }
 
+    @Test(arguments: [
+        ("- first", "- first\n- "),
+        ("  * first", "  * first\n  * "),
+        ("\t+ first", "\t+ first\n\t+ "),
+        ("9. first", "9. first\n10. "),
+        ("2) first", "2) first\n3) "),
+        ("- [x] done", "- [x] done\n- [ ] "),
+        ("first\n  - [ ] ", "first\n"),
+        ("first\n3. ", "first\n"),
+        ("```md\n- code", "```md\n- code\n"),
+        ("~~~\n~~~\n- item", "~~~\n~~~\n- item\n- "),
+        ("plain", "plain\n")
+    ])
+    func testEnterAtEndOfLine(original: String, expected: String) throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace(original)
+            doc.insertNewline()
+            #expect(String(doc.text) == expected)
+            #expect(doc.cursor == expected.count)
+            doc.history(redoing: false)
+            #expect(String(doc.text) == original)
+            #expect(doc.cursor == original.count)
+        }
+    }
+
+    @Test func testEnterWithinListAndWithSelection() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("- first\n- second")
+            doc.move(7)
+            doc.insertNewline()
+            #expect(String(doc.text) == "- first\n- \n- second")
+            doc.history(redoing: false)
+            doc.move(4)
+            doc.insertNewline()
+            #expect(String(doc.text) == "- fi\nrst\n- second")
+            doc.history(redoing: false)
+            doc.move(2)
+            doc.move(7, selecting: true)
+            doc.insertNewline()
+            #expect(String(doc.text) == "- \n\n- second")
+        }
+    }
+
     @Test func testIndentLineFromMiddlePreservesCursorAndUndo() throws {
         try withTemporaryDirectory { directory in
             let doc = try Document(directory.appendingPathComponent("notes.md"))

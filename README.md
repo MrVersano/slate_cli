@@ -40,6 +40,8 @@ Press Ctrl+F to find text in the current note or Ctrl+T to find and replace. Bot
 
 In Find and replace, press Tab to move between the Find and Replace fields. Press Enter in the Replace field to replace the selected match and advance, or Ctrl+L from either field to replace all matches in one undoable edit. Leave the replacement empty to delete matching text.
 
+Press Enter at the end of a Markdown list item to continue the list at the same indentation. Ordered lists advance to the next number, and task lists start each new item unchecked. Press Enter on an empty item to end the list.
+
 Search is case-sensitive. Press Ctrl+R in either panel to toggle regular expressions. Regex replacements support numbered capture groups such as `$1` and `$2`. Press Esc to close the panel and return to the note.
 
 ## Keyboard

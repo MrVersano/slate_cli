@@ -154,6 +154,30 @@ final class Document {
         replace("", in: range)
     }
 
+    func insertNewline() {
+        guard selection.isEmpty, cursor == text.count || text[cursor] == "\n" else {
+            replace("\n")
+            return
+        }
+        let start = text[..<cursor].lastIndex(of: "\n").map { $0 + 1 } ?? 0
+        guard let prefix = Markdown.nextListPrefix(String(text[start..<cursor])) else {
+            replace("\n")
+            return
+        }
+
+        var fence: String?
+        for line in text[..<start].split(separator: "\n") {
+            Markdown.updateFence(&fence, with: String(line))
+        }
+        if fence != nil {
+            replace("\n")
+        } else if prefix.isEmpty {
+            replace("", in: start..<cursor)
+        } else {
+            replace("\n" + prefix)
+        }
+    }
+
     func indentLine() {
         let start = text[..<cursor].lastIndex(of: "\n").map { $0 + 1 } ?? 0
         changeIndentation(in: start..<start, to: String(repeating: " ", count: Self.indentWidth))

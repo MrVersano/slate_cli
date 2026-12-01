@@ -409,7 +409,7 @@ final class Editor {
                 doc.moveLines(up: action == "move-line-up")
             case "delete-word-backward": doc.deleteWordBackward()
             case "delete-line": doc.deleteLine()
-            case "enter": doc.replace("\n")
+            case "enter": doc.insertNewline()
             case "tab": doc.indentLine()
             case "unindent": doc.unindentLine()
             case "backspace", "delete":
@@ -541,19 +541,7 @@ final class Editor {
             // Earlier lines are only needed to establish the open code fence.
             let line = String(layout.lines[index])
             let code = fence != nil
-            var fenceLine = false
-            if let parts = Markdown.fenceParts(line) {
-                if let opened = fence {
-                    if parts.marker.first == opened.first, parts.marker.count >= opened.count,
-                       parts.trailing.trimmingCharacters(in: .whitespaces).isEmpty {
-                        fence = nil
-                        fenceLine = true
-                    }
-                } else if parts.marker.first != "\u{60}" || !parts.trailing.contains("\u{60}") {
-                    fence = parts.marker
-                    fenceLine = true
-                }
-            }
+            let fenceLine = Markdown.updateFence(&fence, with: line)
             guard index >= firstLine else { continue }
             let start = layout.starts[index]
             let end = start + layout.lines[index].count
