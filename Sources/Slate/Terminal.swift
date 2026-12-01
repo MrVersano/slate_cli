@@ -69,7 +69,7 @@ final class Terminal {
     private static let specialKeys: [Int32: String] = [
         KEY_LEFT: "left", KEY_RIGHT: "right", KEY_UP: "up", KEY_DOWN: "down",
         KEY_HOME: "home", KEY_END: "end", KEY_PPAGE: "page-up", KEY_NPAGE: "page-down",
-        KEY_DC: "delete", KEY_BACKSPACE: "backspace", KEY_ENTER: "enter",
+        KEY_DC: "delete", KEY_BACKSPACE: "backspace", KEY_ENTER: "enter", KEY_BTAB: "unindent",
         KEY_RESIZE: "resize",
         KEY_SLEFT: "select-left", KEY_SRIGHT: "select-right", KEY_SR: "select-up",
         KEY_SF: "select-down", KEY_SHOME: "select-home", KEY_SEND: "select-end",
@@ -131,6 +131,7 @@ final class Terminal {
 
     static func escapeAction(_ sequence: String) -> String? {
         switch sequence {
+        case "[Z", "[9;2u": return "unindent"
         case "\u{8}", "\u{7f}", "[127;3u": return "delete-word-backward"
         case "[127;9u": return "delete-line"
         case "b", "[1;3D", "[1;5D": return "word-left"

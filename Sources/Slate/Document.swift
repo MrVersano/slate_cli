@@ -154,6 +154,34 @@ final class Document {
         replace("", in: range)
     }
 
+    func indentLine() {
+        let start = text[..<cursor].lastIndex(of: "\n").map { $0 + 1 } ?? 0
+        changeIndentation(in: start..<start, to: String(repeating: " ", count: Self.indentWidth))
+    }
+
+    func unindentLine() {
+        let start = text[..<cursor].lastIndex(of: "\n").map { $0 + 1 } ?? 0
+        let count = text[start...].first == "\t"
+            ? 1
+            : text[start...].prefix(Self.indentWidth).prefix(while: { $0 == " " }).count
+        guard count > 0 else { return }
+        changeIndentation(in: start..<(start + count), to: "")
+    }
+
+    private static let indentWidth = 4
+
+    private func changeIndentation(in range: Range<Int>, to indentation: String) {
+        func adjusted(_ position: Int) -> Int {
+            guard position >= range.lowerBound else { return position }
+            return max(position, range.upperBound) - range.count + indentation.count
+        }
+        let newCursor = adjusted(cursor)
+        let newAnchor = state.anchor.map(adjusted)
+        replace(indentation, in: range)
+        if let newAnchor { move(newAnchor) }
+        move(newCursor, selecting: newAnchor != nil)
+    }
+
     func deleteLine() {
         let layout = DocumentLayout(text)
         let row = layout.row(at: cursor)

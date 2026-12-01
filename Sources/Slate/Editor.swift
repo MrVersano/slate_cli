@@ -410,7 +410,8 @@ final class Editor {
             case "delete-word-backward": doc.deleteWordBackward()
             case "delete-line": doc.deleteLine()
             case "enter": doc.replace("\n")
-            case "tab": doc.replace("\t")
+            case "tab": doc.indentLine()
+            case "unindent": doc.unindentLine()
             case "backspace", "delete":
                 let start = selection.lowerBound
                 let end = selection.upperBound

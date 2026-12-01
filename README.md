@@ -53,6 +53,8 @@ Search is case-sensitive. Press Ctrl+R in either panel to toggle regular express
 | Ctrl+P | Open the command palette |
 | Ctrl+Q | Quit |
 | Shift+arrows | Select text |
+| Tab | Indent the current line by four spaces |
+| Shift+Tab | Unindent the current line by up to four spaces or one leading tab |
 | Option+Left / Right | Jump by word. Add Shift to extend the selection |
 | Command+Left / Right | Jump to the start or end of the line. Add Shift to extend the selection |
 | Command+Up / Down | Jump to the start or end of the document. Add Shift to extend the selection |

@@ -10,6 +10,41 @@ struct SlateTests {
         try test(url)
     }
 
+    @Test func testIndentLineFromMiddlePreservesCursorAndUndo() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("first\n  second\nthird")
+            doc.move(10)
+
+            doc.indentLine()
+            #expect(String(doc.text) == "first\n      second\nthird")
+            #expect(doc.cursor == 14)
+
+            doc.history(redoing: false)
+            #expect(String(doc.text) == "first\n  second\nthird")
+            #expect(doc.cursor == 10)
+        }
+    }
+
+    @Test(arguments: ["      ", "  ", "\t", ""])
+    func testUnindentLinePreservesCursorAndUndo(indentation: String) throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            let original = "first\n" + indentation + "second\nthird"
+            let remaining = String(indentation.dropFirst(indentation == "\t" ? 1 : 4))
+            doc.replace(original)
+            doc.move(8 + indentation.count)
+
+            doc.unindentLine()
+            #expect(String(doc.text) == "first\n" + remaining + "second\nthird")
+            #expect(doc.cursor == 8 + remaining.count)
+
+            doc.history(redoing: false)
+            #expect(String(doc.text) == (indentation.isEmpty ? "" : original))
+            #expect(doc.cursor == (indentation.isEmpty ? 0 : 8 + indentation.count))
+        }
+    }
+
     @Test func testFilePreviewUsesFirstNonblankLine() throws {
         try withTemporaryDirectory { directory in
             let path = directory.appendingPathComponent("preview.md")
@@ -279,6 +314,7 @@ struct SlateTests {
         ("[127;3u", "delete-word-backward"), ("[127;9u", "delete-line"),
         ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
         ("[122;9u", "undo"), ("[122;5u", "undo"),
+        ("[Z", "unindent"), ("[9;2u", "unindent"),
     ])
     func testModifiedTerminalKeys(sequence: String, action: String) {
         #expect(Terminal.escapeAction(sequence) == action)
