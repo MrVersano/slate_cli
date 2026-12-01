@@ -81,7 +81,7 @@ final class Editor {
     private var previews: [String: String] = [:]
     private var searchableLines: [String: [Substring]] = [:]
     private var matchingPreviews: [String: String] = [:]
-    private var results: [String] = []
+    private(set) var results: [String] = []
     private var status = ""
     private var goalColumn: Int?
     private var visibleLinks: [Int: [(columns: Range<Int>, destination: String)]] = [:]
@@ -142,7 +142,7 @@ final class Editor {
             let extensions: Set<String> = ["md", "markdown", "mdown"]
             let manager = FileManager.default
             let walker = manager.enumerator(atPath: root.path)
-            files = []
+            var entries: [(path: String, folded: String, modified: Date)] = []
             while let relative = walker?.nextObject() as? String {
                 let url = root.appendingPathComponent(relative)
                 if url.lastPathComponent.hasPrefix(".") {
@@ -150,10 +150,21 @@ final class Editor {
                 } else if extensions.contains(url.pathExtension.lowercased()) {
                     var directory: ObjCBool = false
                     if manager.fileExists(atPath: url.path, isDirectory: &directory), !directory.boolValue {
-                        files.append(relative)
+                        let modified: Date
+                        if settings.switcherSort == .modified {
+                            modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                                .contentModificationDate ?? .distantPast
+                        } else {
+                            modified = .distantPast
+                        }
+                        entries.append((relative, SwitcherSearch.fold(relative), modified))
                     }
                 }
             }
+            files = entries.sorted {
+                if $0.modified != $1.modified { return $0.modified > $1.modified }
+                return ($0.folded, $0.path) < ($1.folded, $1.path)
+            }.map(\.path)
         }
         updateResults()
     }
@@ -167,6 +178,11 @@ final class Editor {
         matchingPreviews.removeAll(keepingCapacity: true)
         if picker?.acceptsName == true || picker == .delete {
             results = []
+            choice = 0
+            return
+        }
+        if picker == .open, query.isEmpty {
+            results = files
             choice = 0
             return
         }

@@ -117,6 +117,8 @@ If Ghostty sends plain Enter for Ctrl+Enter, add `keybind = ctrl+enter=csi:13;5u
 
 Slate creates `~/.slate.json` on first launch. Set `text_width` to change the document column width (default 76) and `minimum_margin` to change the minimum padding on each side (default 4). Set `word_wrap` to `false` to disable the default word wrapping. Restart Slate to apply changes.
 
+With an empty query, the quick switcher shows the most recently modified files first (`"switcher_sort": "modified"`). Set `"switcher_sort": "alphabetical"` to sort by relative path, ignoring case. Files with the same modification time also sort alphabetically.
+
 Press Ctrl+P and choose **Toggle word wrap** to change wrapping for the current session. Wrapped lines continue at their original indentation. List items continue beneath the text after the bullet or number. Wrapping leaves the Markdown file unchanged.
 
 ## Development

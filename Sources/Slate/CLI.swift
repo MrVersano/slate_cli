@@ -3,12 +3,26 @@ import Darwin
 import Foundation
 
 struct Settings {
+    enum SwitcherSort: String {
+        case modified
+        case alphabetical
+    }
+
     var textWidth = 76
     var minimumMargin = 4
     var wordWrap = true
+    var switcherSort: SwitcherSort = .modified
 
     static func load(from path: URL) throws -> Settings {
-        let defaults = Data("{\n  \"text_width\": 76,\n  \"minimum_margin\": 4,\n  \"word_wrap\": true\n}\n".utf8)
+        let defaults = Data("""
+        {
+          "text_width": 76,
+          "minimum_margin": 4,
+          "word_wrap": true,
+          "switcher_sort": "modified"
+        }
+
+        """.utf8)
         do {
             try defaults.write(to: path, options: .withoutOverwriting)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {}
@@ -36,8 +50,16 @@ struct Settings {
         } else {
             wordWrap = true
         }
+        var switcherSort: SwitcherSort = .modified
+        if let value = values["switcher_sort"] {
+            guard let name = value as? String, let sort = SwitcherSort(rawValue: name) else {
+                throw SlateError("switcher_sort must be modified or alphabetical")
+            }
+            switcherSort = sort
+        }
         return try Settings(textWidth: integer("text_width", default: 76, range: 20...240),
-                            minimumMargin: integer("minimum_margin", default: 4, range: 0...24), wordWrap: wordWrap)
+                            minimumMargin: integer("minimum_margin", default: 4, range: 0...24),
+                            wordWrap: wordWrap, switcherSort: switcherSort)
     }
 }
 

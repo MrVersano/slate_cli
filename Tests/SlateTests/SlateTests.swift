@@ -494,17 +494,40 @@ struct SlateTests {
         #expect(unwrapped.map(\.endColumn) == [12])
     }
 
+    @Test func testEmptySwitcherSortsByModificationDateOrAlphabetically() throws {
+        try withTemporaryDirectory { directory in
+            for (name, timestamp) in [("B.md", 100), ("apple.md", 200), ("Z.md", 200)] {
+                let file = directory.appendingPathComponent(name)
+                try Data().write(to: file)
+                try FileManager.default.setAttributes(
+                    [.modificationDate: Date(timeIntervalSince1970: Double(timestamp))],
+                    ofItemAtPath: file.path
+                )
+            }
+            let defaultEditor = try Editor(path: directory, settings: Settings())
+            #expect(defaultEditor.results == ["apple.md", "Z.md", "B.md"])
+            let alphabeticalEditor = try Editor(path: directory, settings: Settings(switcherSort: .alphabetical))
+            #expect(alphabeticalEditor.results == ["apple.md", "B.md", "Z.md"])
+        }
+    }
+
     @Test func testSettingsCreateDefaultsAndAcceptExistingConfiguration() throws {
         try withTemporaryDirectory { directory in
             let path = directory.appendingPathComponent(".slate.json")
             let defaults = try Settings.load(from: path)
             #expect(defaults.textWidth == 76)
             #expect(defaults.wordWrap)
+            #expect(defaults.switcherSort == .modified)
             try Data(#"{"text_width":88,"minimum_margin":2}"#.utf8).write(to: path)
             let settings = try Settings.load(from: path)
             #expect(settings.textWidth == 88)
             #expect(settings.minimumMargin == 2)
             #expect(settings.wordWrap)
+            #expect(settings.switcherSort == .modified)
+            try Data(#"{"switcher_sort":"alphabetical"}"#.utf8).write(to: path)
+            #expect(try Settings.load(from: path).switcherSort == .alphabetical)
+            try Data(#"{"switcher_sort":"unknown"}"#.utf8).write(to: path)
+            #expect(throws: SlateError.self) { try Settings.load(from: path) }
             try Data(#"{"word_wrap":false}"#.utf8).write(to: path)
             #expect(try !Settings.load(from: path).wordWrap)
             try Data(#"{"word_wrap":0}"#.utf8).write(to: path)
