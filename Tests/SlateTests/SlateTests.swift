@@ -351,7 +351,40 @@ struct SlateTests {
         }
     }
 
+    @Test func testNoteNavigationSavesEditsAndBranches() throws {
+        try withTemporaryDirectory { root in
+            let first = root.appendingPathComponent("first.md")
+            let second = root.appendingPathComponent("second.md")
+            let third = root.appendingPathComponent("third.md")
+            for path in [first, second, third] {
+                try Data().write(to: path)
+            }
+            let editor = try Editor(path: first, settings: Settings())
+            editor.navigateNotes(forward: false)
+            #expect(editor.document?.path == first)
+            editor.openNote(at: second)
+            editor.document?.replace("saved on navigation")
+            editor.navigateNotes(forward: false)
+            #expect(editor.document?.path == first)
+            #expect(try String(contentsOf: second, encoding: .utf8) == "saved on navigation")
+            editor.openNote(at: first)
+            editor.navigateNotes(forward: true)
+            #expect(editor.document?.path == second)
+            editor.navigateNotes(forward: false)
+            editor.openNote(at: third)
+            editor.navigateNotes(forward: true)
+            #expect(editor.document?.path == third)
+            editor.navigateNotes(forward: false)
+            #expect(editor.document?.path == first)
+        }
+    }
+
     @Test(arguments: [
+        ("[", "note-back"), ("]", "note-forward"),
+        ("[91;3u", "note-back"), ("[93;3u", "note-forward"),
+        ("[27;3;91~", "note-back"), ("[27;3;93~", "note-forward"),
+        ("[91;10u", "note-back"), ("[93;10u", "note-forward"),
+        ("[91:123;10u", "note-back"), ("[93:125;10u", "note-forward"),
         ("b", "word-left"), ("[1;4C", "select-word-right"), ("[1;10D", "select-home"),
         ("[1;9C", "end"), ("[1;9D", "home"), ("[1;3A", "move-line-up"), ("[1;3B", "move-line-down"),
         ("[97;9u", "select-all"),

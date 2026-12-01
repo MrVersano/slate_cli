@@ -30,6 +30,8 @@ Press Ctrl+N, enter a name without an extension, and press Enter to create and o
 
 In the file switcher, type a name and press Ctrl+N to create the note directly. Enter opens the selected search result.
 
+Alt+[ and Alt+] move back and forward through notes visited in the current session when your terminal forwards those shortcuts. Command+Shift+[ and Command+Shift+] also work with terminal forwarding. You can also press Ctrl+P and choose **Go back to previous note** or **Go forward to next note**. Opening a different note from the switcher or creating a note clears forward history.
+
 To rename the current file, press Ctrl+P and choose **Rename file**. Type the new name without its extension and press Enter. The file keeps its folder and extension.
 
 To delete the current file, press Ctrl+P and choose **Delete file**. Press Enter again to move it to the macOS Trash and return to the file switcher, or press Esc to cancel.
@@ -51,6 +53,9 @@ Search is case-sensitive. Press Ctrl+R in either panel to toggle regular express
 | Ctrl+F | Find in the current note |
 | Ctrl+T | Find and replace in the current note |
 | Ctrl+O | Open the file switcher |
+| Alt+[ | Go back to the previous note |
+| Alt+] | Go forward to the next note |
+| Command+Shift+[ / Command+Shift+] | Go back / forward when forwarded by the terminal |
 | Ctrl+N | Create a Markdown note |
 | Ctrl+P | Open the command palette |
 | Ctrl+Q | Quit |
@@ -82,6 +87,8 @@ If your terminal provides custom key mappings, use these sequences for shortcuts
 | Command+C / X / V | Hex `03` / `18` / `16` |
 | Command+Z | Hex `1a` or Esc `[122;9u` |
 | Command+O / P | Hex `0f` / `10` |
+| Alt+[ / Alt+] | Esc `[` / Esc `]` |
+| Command+Shift+[ / Command+Shift+] | Esc `[91;10u` / Esc `[93;10u` |
 | Command+Backspace | Hex `15` |
 | Option+Backspace | Hex `17` |
 | Option+Left / Right | Esc `[1;3D` / Esc `[1;3C` |
@@ -91,6 +98,15 @@ If your terminal provides custom key mappings, use these sequences for shortcuts
 | Shift+Command+Left / Right | Esc `[1;10D` / Esc `[1;10C` |
 | Command+Up / Down | Esc `[1;9A` / Esc `[1;9B` |
 | Shift+Command+Up / Down | Esc `[1;10A` / Esc `[1;10B` |
+
+On macOS, Option+[ may type a curly quotation mark. To use Command+Shift+[ and Command+Shift+] in Ghostty, add these lines to your Ghostty configuration and reload it. These bindings override any Ghostty tab shortcuts assigned to the same keys.
+
+```ini
+keybind = cmd+shift+bracket_left=csi:91;10u
+keybind = cmd+shift+bracket_right=csi:93;10u
+```
+
+[Ghostty keybindings documentation](https://ghostty.org/docs/config/keybind)
 
 ## Settings
 

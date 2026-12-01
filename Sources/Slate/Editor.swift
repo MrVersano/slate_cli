@@ -67,8 +67,12 @@ final class Editor {
 
     private var settings: Settings
     private static let toggleWordWrap = "Toggle word wrap"
+    private static let goBack = "Go back to previous note"
+    private static let goForward = "Go forward to next note"
     private let root: URL
-    private var document: Document?
+    private(set) var document: Document?
+    private var backHistory: [URL] = []
+    private var forwardHistory: [URL] = []
     private var picker: Picker?
     private var searchPanel: SearchPanel?
     private var query = ""
@@ -167,7 +171,8 @@ final class Editor {
         }
         let search = SwitcherSearch(query)
         let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue) +
-            [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace", Self.toggleWordWrap]
+            [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace",
+             Self.toggleWordWrap, Self.goBack, Self.goForward]
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
             let folded = SwitcherSearch.fold(label)
             var score = search.fuzzyScore(in: folded)
@@ -189,6 +194,8 @@ final class Editor {
     private func handle(_ key: Key, terminal: Terminal) {
         switch key {
         case .action("open"): open(.open)
+        case .action("note-back"): navigateNotes(forward: false)
+        case .action("note-forward"): navigateNotes(forward: true)
         case .action("new"):
             if picker == .open, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 createNote()
@@ -299,7 +306,12 @@ final class Editor {
             }
             if picker == .rename {
                 do {
-                    try document?.rename(to: query)
+                    if let document {
+                        let oldPath = document.path
+                        try document.rename(to: query)
+                        backHistory = backHistory.map { $0 == oldPath ? document.path : $0 }
+                        forwardHistory = forwardHistory.map { $0 == oldPath ? document.path : $0 }
+                    }
                     self.picker = nil
                     status = ""
                 } catch {
@@ -310,16 +322,13 @@ final class Editor {
             guard results.indices.contains(choice) else { return }
             let label = results[choice]
             if picker == .open {
-                guard flush() else { return }
-                do {
-                    document = try Document(root.appendingPathComponent(label))
-                    goalColumn = nil
-                } catch {
-                    status = error.localizedDescription
-                    return
-                }
+                openNote(at: root.appendingPathComponent(label))
+                return
             } else if label == "Find" || label == "Find and replace" {
                 openSearch(replacing: label == "Find and replace")
+                return
+            } else if label == Self.goBack || label == Self.goForward {
+                navigateNotes(forward: label == Self.goForward)
                 return
             } else if label == Self.toggleWordWrap {
                 settings.wordWrap.toggle()
@@ -350,7 +359,11 @@ final class Editor {
             status = ""
         case .action("enter"):
             do {
-                try document?.moveToTrash()
+                if let document {
+                    try document.moveToTrash()
+                    backHistory.removeAll { $0 == document.path }
+                    forwardHistory.removeAll { $0 == document.path }
+                }
                 document = nil
                 goalColumn = nil
                 open(.open)
@@ -365,12 +378,53 @@ final class Editor {
     private func createNote() {
         guard flush() else { return }
         do {
-            document = try Document.create(named: query, in: root)
-            goalColumn = nil
-            picker = nil
+            recordVisit(to: try Document.create(named: query, in: root))
         } catch {
             status = error.localizedDescription
         }
+    }
+
+    func openNote(at path: URL) {
+        guard flush() else { return }
+        do {
+            recordVisit(to: try Document(path))
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    private func recordVisit(to note: Document) {
+        if document?.path != note.path {
+            if let document { backHistory.append(document.path) }
+            forwardHistory.removeAll()
+        }
+        showNote(note)
+    }
+
+    func navigateNotes(forward: Bool) {
+        let history = forward ? \Editor.forwardHistory : \Editor.backHistory
+        let opposite = forward ? \Editor.backHistory : \Editor.forwardHistory
+        let current = document?.path
+        guard let index = self[keyPath: history].lastIndex(where: { $0 != current }) else {
+            status = forward ? "No next note" : "No previous note"
+            return
+        }
+        guard flush() else { return }
+        do {
+            let note = try Document(self[keyPath: history][index])
+            self[keyPath: history].removeSubrange(index...)
+            if let current { self[keyPath: opposite].append(current) }
+            showNote(note)
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    private func showNote(_ note: Document) {
+        document = note
+        goalColumn = nil
+        picker = nil
+        searchPanel = nil
     }
 
     static func clean(_ value: String) -> String {

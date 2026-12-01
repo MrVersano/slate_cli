@@ -119,7 +119,12 @@ final class Terminal {
                 break
             }
             guard result != ERR, let scalar = Unicode.Scalar(Int(value)) else { break }
+            if value == 27 {
+                ungetch(27)
+                break
+            }
             sequence.unicodeScalars.append(scalar)
+            if sequence == "]" { break }
             if sequence == "O" { continue }
             if (65...90).contains(value) || (97...122).contains(value) ||
                 value == 126 || value == 8 || value == 127 { break }
@@ -131,6 +136,8 @@ final class Terminal {
 
     static func escapeAction(_ sequence: String) -> String? {
         switch sequence {
+        case "[", "[91;3u", "[27;3;91~", "[91;10u", "[91:123;10u": return "note-back"
+        case "]", "[93;3u", "[27;3;93~", "[93;10u", "[93:125;10u": return "note-forward"
         case "[Z", "[9;2u": return "unindent"
         case "\u{8}", "\u{7f}", "[127;3u": return "delete-word-backward"
         case "[127;9u": return "delete-line"
