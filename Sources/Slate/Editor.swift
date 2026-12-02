@@ -595,11 +595,12 @@ final class Editor {
                 }
             case "undo", "redo":
                 doc.history(redoing: action == "redo")
-            case "copy", "cut":
-                guard !selection.isEmpty else { return }
+            case "copy", "copy-code-or-selection", "cut":
+                guard let value = doc.clipboardText(copyCodeBlock: action == "copy-code-or-selection")
+                else { return }
                 let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
-                guard pasteboard.setString(String(doc.text[selection]), forType: .string) else {
+                guard pasteboard.setString(value, forType: .string) else {
                     status = "System clipboard unavailable"
                     return
                 }

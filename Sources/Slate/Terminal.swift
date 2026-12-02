@@ -93,7 +93,7 @@ final class Terminal {
         // Ghostty sends Ctrl+A and Ctrl+E for Command+Left and Command+Right.
         1: "home", 5: "end", 7: "select-all",
         21: "delete-line", 23: "delete-word-backward",
-        14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy",
+        14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy-code-or-selection",
         6: "find", 20: "replace", 18: "search-regex", 12: "replace-all",
         24: "cut", 22: "paste", 26: "undo", 25: "redo",
     ]
@@ -193,6 +193,7 @@ final class Terminal {
         case "[1;3A": return "move-line-up"
         case "[1;3B": return "move-line-down"
         case "[99;9u": return "copy"
+        case "[99;5u", "[27;5;99~": return "copy-code-or-selection"
         case "[120;9u": return "cut"
         case "[118;9u": return "paste"
         case "[122;9u", "[122;5u": return "undo"

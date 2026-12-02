@@ -3,6 +3,41 @@ import Testing
 @testable import Slate
 
 struct SlateTests {
+    @Test(arguments: [
+        ("before\n```swift\n  first\n\nsecond\n```\nafter", 3, "  first\n\nsecond"),
+        ("~~~~\n~~~\ncode\n~~~~~", 2, "~~~\ncode"),
+        ("~~~\ncode\n", 2, "code\n"),
+        ("```\n\n```", 1, ""),
+        ("```\ncode\n```", 0, nil),
+        ("```\ncode\n```", 2, nil),
+        ("```\ncode\n```\nplain", 3, nil)
+    ] as [(String, Int, String?)])
+    func testCopyCodeBlock(original: String, row: Int, expected: String?) throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace(original)
+            let offset = DocumentLayout(doc.text).starts[row]
+            doc.move(offset)
+            #expect(doc.clipboardText(copyCodeBlock: true) == expected)
+            #expect(doc.clipboardText(copyCodeBlock: false) == nil)
+            #expect(doc.cursor == offset)
+            #expect(doc.selection.isEmpty)
+            #expect(String(doc.text) == original)
+        }
+    }
+
+    @Test func testCopyPrefersSelectedTextInsideCodeBlock() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("```\nfirst\nsecond\n```")
+            doc.move(4)
+            doc.move(9, selecting: true)
+            #expect(doc.clipboardText(copyCodeBlock: true) == "first")
+            #expect(doc.clipboardText(copyCodeBlock: false) == "first")
+            #expect(doc.selection == 4..<9)
+        }
+    }
+
     private func withTemporaryDirectory(_ test: (URL) throws -> Void) throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
@@ -391,6 +426,7 @@ struct SlateTests {
         ("\u{7f}", "delete-word-backward"), ("\u{8}", "delete-word-backward"),
         ("[127;3u", "delete-word-backward"), ("[127;9u", "delete-line"),
         ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
+        ("[99;5u", "copy-code-or-selection"), ("[27;5;99~", "copy-code-or-selection"),
         ("[122;9u", "undo"), ("[122;5u", "undo"),
         ("[Z", "unindent"), ("[9;2u", "unindent"),
         ("[13;5u", "open-link"), ("[27;5;13~", "open-link"),

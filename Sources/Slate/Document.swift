@@ -155,6 +155,27 @@ final class Document {
         replace("", in: range)
     }
 
+    func clipboardText(copyCodeBlock: Bool) -> String? {
+        if !selection.isEmpty { return String(text[selection]) }
+        guard copyCodeBlock else { return nil }
+
+        let layout = DocumentLayout(text)
+        let row = layout.row(at: cursor)
+        var fence: String?
+        var firstCodeRow = 0
+        for index in 0...row {
+            if Markdown.updateFence(&fence, with: String(layout.lines[index])) {
+                firstCodeRow = index + 1
+            }
+        }
+        guard fence != nil, firstCodeRow <= row else { return nil }
+
+        let closingRow = layout.lines.indices.dropFirst(row + 1).first {
+            Markdown.updateFence(&fence, with: String(layout.lines[$0]))
+        } ?? layout.lines.count
+        return layout.lines[firstCodeRow..<closingRow].map { String($0) }.joined(separator: "\n")
+    }
+
     func linkAtCursor() -> URL? {
         let layout = DocumentLayout(text)
         let row = layout.row(at: cursor)
