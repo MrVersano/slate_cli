@@ -68,6 +68,8 @@ final class Editor {
     }
 
     private var settings: Settings
+    private var settingsForm: SettingsForm?
+    private static let editSettings = "Edit settings"
     private static let toggleWordWrap = "Toggle word wrap"
     private static let goBack = "Go back to previous note"
     private static let goForward = "Go forward to next note"
@@ -123,7 +125,9 @@ final class Editor {
         while true {
             let key = terminal.read()
             if let key {
-                if case .action("quit") = key {
+                if settingsForm != nil {
+                    handleSettings(key)
+                } else if case .action("quit") = key {
                     if flush() { return }
                 } else {
                     handle(key, terminal: terminal)
@@ -263,6 +267,7 @@ final class Editor {
                 [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace",
                  Self.toggleWordWrap, Self.goBack, Self.goForward]
         }
+        if settings.settingsPath != nil { commands.append(Self.editSettings) }
         if folderLaunch { commands.append(gitCommand) }
         let labels = picker == .open ? files : commands
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
@@ -421,6 +426,15 @@ final class Editor {
             if picker == .open {
                 openNote(at: root.appendingPathComponent(label))
                 return
+            } else if label == Self.editSettings {
+                if let path = settings.settingsPath {
+                    do {
+                        settingsForm = try SettingsForm(path: path)
+                    } catch {
+                        status = error.localizedDescription
+                        return
+                    }
+                }
             } else if label == "Find" || label == "Find and replace" {
                 openSearch(replacing: label == "Find and replace")
                 return
@@ -455,6 +469,44 @@ final class Editor {
         default:
             break
         }
+    }
+
+    private func handleSettings(_ key: Key) {
+        guard var form = settingsForm else { return }
+        switch key {
+        case .action("escape"):
+            closeSettings()
+            return
+        case .action("enter") where form.saveSelected:
+            do {
+                let previous = settings
+                settings = try form.save(applyingTo: previous)
+                if previous.gitAutoCommitMinutes != settings.gitAutoCommitMinutes, gitDeadline != nil {
+                    gitDeadline = ProcessInfo.processInfo.systemUptime + gitInterval
+                }
+                if previous.textWidth != settings.textWidth || previous.minimumMargin != settings.minimumMargin
+                    || previous.wordWrap != settings.wordWrap {
+                    document?.topPart = 0
+                    document?.left = 0
+                    goalColumn = nil
+                }
+                closeSettings()
+                status = "Settings saved"
+                return
+            } catch {
+                form.message = Self.clean(error.localizedDescription)
+            }
+        case .action("quit"):
+            form.message = "Save or press Esc to close settings before quitting."
+        default:
+            form.handle(key)
+        }
+        settingsForm = form
+    }
+
+    private func closeSettings() {
+        settingsForm = nil
+        if document == nil { open(.open) }
     }
 
     private func handleDeleteConfirmation(_ key: Key) {
@@ -674,6 +726,11 @@ final class Editor {
 
     private func draw(_ terminal: Terminal) {
         terminal.clear()
+        if let settingsForm {
+            settingsForm.draw(terminal)
+            terminal.present(cursor: nil)
+            return
+        }
         visibleLinks.removeAll(keepingCapacity: true)
         let body = bodyWidth(in: terminal)
         let left = (terminal.width - body) / 2

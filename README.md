@@ -46,7 +46,7 @@ When Slate opens a folder, press Ctrl+P and choose **Enable automatic Git commit
 
 While Slate is running, it checks for changes every five minutes. The first commit can include files already in the folder. Later commits also include changes made outside Slate and changes to non-Markdown files. Git ignore rules apply to untracked files. Commits stay on the current local branch. Slate pauses automatic commits while there are staged changes, a Git operation is in progress, or HEAD is detached.
 
-Set `"git_auto_commit_minutes"` in `~/.slate.json` to a positive whole number to change the interval, then restart Slate. Choose **Disable automatic Git commits** in the palette to stop future checks.
+Set `"git_auto_commit_minutes"` in `~/.slate.json` to a positive whole number to change the interval, or change **Git commit interval** under **Edit settings** to apply it immediately. Choose **Disable automatic Git commits** in the palette to stop future checks.
 
 ## Find and replace
 
@@ -127,7 +127,9 @@ If Ghostty sends plain Enter for Ctrl+Enter, add `keybind = ctrl+enter=csi:13;5u
 
 ## Settings
 
-Slate creates `~/.slate.json` on first launch. Set `text_width` to change the document column width (default 76) and `minimum_margin` to change the minimum padding on each side (default 4). Set `word_wrap` to `false` to disable the default word wrapping. Restart Slate to apply changes.
+Press Ctrl+P and choose **Edit settings**. Use Up, Down, or Tab to move, Left and Right to adjust values, or digits and Backspace to edit numbers. Select **Save** and press Enter to apply changes immediately, or press Esc to discard the draft. Select **Restore defaults** and press Enter to reset the form values, then select **Save** to apply them.
+
+Slate creates `~/.slate.json` on first launch. Set `text_width` to change the document column width (default 76) and `minimum_margin` to change the minimum padding on each side (default 4). Set `word_wrap` to `false` to disable the default word wrapping. Restart Slate to apply changes made directly in the file.
 
 With an empty query, the quick switcher shows the most recently modified files first (`"switcher_sort": "modified"`). Set `"switcher_sort": "alphabetical"` to sort by relative path, ignoring case. Files with the same modification time also sort alphabetically.
 

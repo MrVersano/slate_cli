@@ -591,6 +591,88 @@ struct SlateTests {
         }
     }
 
+    @Test func testSettingsFormAdjustsNumbersWithArrowKeys() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent(".slate.json")
+            let active = try Settings.load(from: path)
+            var form = try SettingsForm(path: path)
+            form.handle(.action("right"))
+            form.handle(.action("down"))
+            form.handle(.action("left"))
+            let updated = try form.save(applyingTo: active)
+            #expect(updated.textWidth == 77)
+            #expect(updated.minimumMargin == 3)
+            form.values[1] = "0"
+            form.handle(.action("left"))
+            #expect(form.values[1] == "0")
+        }
+    }
+
+    @Test func testSettingsFormRestoresDefaultsOnSave() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent(".slate.json")
+            let original = Data(#"{"text_width":100,"minimum_margin":8,"word_wrap":false,"switcher_sort":"alphabetical","git_auto_commit_minutes":12,"git_auto_commit_folders":["/notes"]}"#.utf8)
+            try original.write(to: path)
+            let active = try Settings.load(from: path)
+            var form = try SettingsForm(path: path)
+            for _ in SettingsForm.Field.allCases { form.handle(.action("tab")) }
+            #expect(!form.saveSelected)
+            form.handle(.action("enter"))
+            #expect(try Data(contentsOf: path) == original)
+            form.handle(.action("down"))
+            #expect(form.saveSelected)
+            _ = try form.save(applyingTo: active)
+            let saved = try Settings.load(from: path)
+            let defaults = Settings()
+            #expect(saved.textWidth == defaults.textWidth)
+            #expect(saved.minimumMargin == defaults.minimumMargin)
+            #expect(saved.wordWrap == defaults.wordWrap)
+            #expect(saved.switcherSort == defaults.switcherSort)
+            #expect(saved.gitAutoCommitMinutes == defaults.gitAutoCommitMinutes)
+            #expect(saved.gitAutoCommitFolders == ["/notes"])
+        }
+    }
+
+    @Test func testSettingsFormMergesEditsAndPreservesSessionWrap() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent(".slate.json")
+            var active = try Settings.load(from: path)
+            active.wordWrap = false
+            var form = try SettingsForm(path: path)
+            form.values[0] = "240"
+            try Data(#"{"text_width":76,"future":true,"git_auto_commit_folders":["/notes"]}"#.utf8)
+                .write(to: path)
+            let updated = try form.save(applyingTo: active)
+            #expect(updated.textWidth == 240)
+            #expect(!updated.wordWrap)
+            let saved = try Settings.load(from: path)
+            #expect(saved.textWidth == 240)
+            #expect(saved.wordWrap)
+            #expect(saved.gitAutoCommitFolders == ["/notes"])
+            #expect(try Settings.readObject(Data(contentsOf: path))["future"] as? Bool == true)
+        }
+    }
+
+    @Test func testSettingsFormRejectsInvalidAndConflictingEdits() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent(".slate.json")
+            let active = try Settings.load(from: path)
+            let original = try Data(contentsOf: path)
+            var form = try SettingsForm(path: path)
+            for invalid in ["", "19", "241", String(Int.max) + "0"] {
+                form.values[0] = invalid
+                #expect(throws: SlateError.self) { try form.save(applyingTo: active) }
+                #expect(try Data(contentsOf: path) == original)
+            }
+            form.values[0] = "20"
+            let external = Data(#"{"text_width":90}"#.utf8)
+            try external.write(to: path)
+            #expect(throws: SlateError.self) { try form.save(applyingTo: active) }
+            #expect(try Data(contentsOf: path) == external)
+            #expect(active.textWidth == 76)
+        }
+    }
+
     @Test func testSettingsCreateDefaultsAndAcceptExistingConfiguration() throws {
         try withTemporaryDirectory { directory in
             let path = directory.appendingPathComponent(".slate.json")

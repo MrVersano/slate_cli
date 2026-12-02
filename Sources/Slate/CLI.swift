@@ -46,10 +46,18 @@ struct Settings {
             try defaults.write(to: path, options: .withoutOverwriting)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {}
 
-        guard let values = try JSONSerialization.jsonObject(with: Data(contentsOf: path), options: .fragmentsAllowed)
+        return try decode(readObject(Data(contentsOf: path)), from: path)
+    }
+
+    static func readObject(_ data: Data) throws -> [String: Any] {
+        guard let values = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
             as? [String: Any] else {
             throw SlateError("~/.slate.json must contain a JSON object")
         }
+        return values
+    }
+
+    static func decode(_ values: [String: Any], from path: URL) throws -> Settings {
         func integer(_ key: String, default defaultValue: Int, range: ClosedRange<Int>) throws -> Int {
             guard let value = values[key] else { return defaultValue }
             if let number = value as? NSNumber,
