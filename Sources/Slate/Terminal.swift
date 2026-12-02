@@ -15,6 +15,7 @@ final class Terminal {
     private(set) var styles: [Markdown.Style: Int32] = [
         .heading: slate_bold(), .subheading: slate_bold(), .marker: slate_dim(), .strong: slate_bold(),
         .emphasis: slate_underline(), .strike: slate_dim(), .link: slate_underline(), .quote: slate_dim(), .code: slate_bold(),
+        .highlight: slate_bold() | slate_underline(),
     ]
 
     init() throws {
@@ -40,6 +41,10 @@ final class Terminal {
                     if init_pair(number, Int16(entry.1), -1) == OK {
                         styles[entry.0, default: 0] |= slate_color(Int32(number))
                     }
+                }
+                let highlightPair = Int16(colors.count + 1)
+                if init_pair(highlightPair, Int16(COLOR_BLACK), Int16(COLOR_YELLOW)) == OK {
+                    styles[.highlight] = slate_color(Int32(highlightPair))
                 }
             }
         }

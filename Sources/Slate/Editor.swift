@@ -22,6 +22,7 @@ struct DocumentLayout {
 
 enum Formatting: String, CaseIterable {
     case bold = "Bold", italic = "Italic", code = "Inline code", strike = "Strikethrough"
+    case highlight = "Highlight"
     case bullet = "Bullet list", numbered = "Numbered list", heading = "Heading", quote = "Block quote"
 
     func apply(to doc: Document) {
@@ -32,6 +33,7 @@ enum Formatting: String, CaseIterable {
         case .italic: markers = ("*", "*")
         case .code: markers = ("\u{60}", "\u{60}")
         case .strike: markers = ("~~", "~~")
+        case .highlight: markers = ("==", "==")
         case .bullet: markers = ("- ", "")
         case .numbered: markers = ("1. ", "")
         case .heading: markers = ("# ", "")

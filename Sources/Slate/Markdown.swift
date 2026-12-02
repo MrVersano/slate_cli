@@ -2,7 +2,7 @@ import Foundation
 
 enum Markdown {
     enum Style: Hashable {
-        case text, heading, subheading, quote, marker, code, strong, emphasis, strike, link
+        case text, heading, subheading, quote, marker, code, strong, emphasis, strike, highlight, link
     }
 
     struct Segment {
@@ -22,7 +22,7 @@ enum Markdown {
     private static let listPrefix = try! NSRegularExpression(pattern: #"^([ \t]*)(([-*+]|[0-9]+[.)])([ \t]+))"#)
     private static let taskPrefix = try! NSRegularExpression(pattern: #"^\[[ xX]\](?:[ \t]+|$)"#)
     private static let inline = try! NSRegularExpression(
-        pattern: #"(`+)(.+?)\1|(?<!\w)(\*\*|__|\*|_|~~)(?=\S)(.+?)(?<=\S)\3|\[([^\]]+)\]\(([^)]+)\)"#
+        pattern: #"(`+)(.+?)\1|(?<!\w)(\*\*|__|\*|_|~~)(?=\S)(.+?)(?<=\S)\3|\[([^\]]+)\]\(([^)]+)\)|(?<!=)(==)(?!=)(?=\S)(.+?)(?<=\S)(?<!=)==(?!=)"#
     )
 
     static func linkDestination(in line: String, at column: Int) -> String? {
@@ -114,15 +114,17 @@ enum Markdown {
                                      destination: string.substring(with: match.range(at: 6))))
             } else {
                 let code = match.range(at: 1).location != NSNotFound
-                let marker = string.substring(with: match.range(at: code ? 1 : 3))
+                let markerGroup = code ? 1 : (match.range(at: 7).location != NSNotFound ? 7 : 3)
+                let marker = string.substring(with: match.range(at: markerGroup))
                 let style: Style
                 switch marker {
                 case "**", "__": style = .strong
                 case "~~": style = .strike
+                case "==": style = .highlight
                 default: style = code ? .code : .emphasis
                 }
                 if source { parts.append(Segment(marker, .marker)) }
-                parts.append(Segment(string.substring(with: match.range(at: code ? 2 : 4)), style))
+                parts.append(Segment(string.substring(with: match.range(at: markerGroup + 1)), style))
                 if source { parts.append(Segment(marker, .marker)) }
             }
             start = NSMaxRange(match.range)

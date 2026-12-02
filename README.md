@@ -2,6 +2,8 @@
 
 Slate is a Markdown editor for the macOS terminal. It shows highlighted Markdown source on the current line and renders the surrounding lines. Headings use weight and color within the terminal's fixed text size.
 
+Wrap text in `==` on both sides to highlight it, as in `==important==`. Use **Highlight** in the Ctrl+P command palette to add the markers.
+
 ## Build and install
 
 Build from the repository root on macOS using Swift 6.0 or newer from Xcode or the Xcode Command Line Tools. There are no package dependencies or required environment variables. The resulting `slate` executable runs on macOS 15 or newer using system libraries.

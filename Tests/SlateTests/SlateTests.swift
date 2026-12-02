@@ -464,6 +464,41 @@ struct SlateTests {
         #expect(Markdown.fenceParts("~~~swift")?.marker == "~~~")
     }
 
+    @Test func testMarkdownHighlightsTextAndPreservesSourceMarkers() {
+        let line = "a==café 👋==b and ==more=="
+        let rendered = Markdown.segments(line, source: false, code: false)
+        #expect(rendered.map(\.text).joined() == "acafé 👋b and more")
+        #expect(rendered.filter { $0.style == .highlight }.map(\.text) == ["café 👋", "more"])
+
+        let source = Markdown.segments(line, source: true, code: false)
+        #expect(source.map(\.text).joined() == line)
+        #expect(source.filter { $0.style == .marker }.map(\.text) == ["==", "==", "==", "=="])
+        #expect(source.filter { $0.style == .highlight }.map(\.text) == ["café 👋", "more"])
+        #expect(Markdown.segments(line, source: false, code: true).first?.style == .code)
+    }
+
+    @Test(arguments: ["==unclosed", "====", "===extra===", "==extra===", "== padded ==", "`==code==`"])
+    func testMarkdownIgnoresInvalidHighlightDelimiters(line: String) {
+        let rendered = Markdown.segments(line, source: false, code: false)
+        #expect(!rendered.contains { $0.style == .highlight })
+    }
+
+    @Test func testHighlightFormattingWrapsSelectionOrInsertsMarkers() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            Formatting.highlight.apply(to: doc)
+            #expect(doc.cursor == 2)
+            doc.replace("important")
+            #expect(String(doc.text) == "==important==")
+
+            doc.replace("selected", in: 0..<doc.text.count)
+            doc.move(0)
+            doc.move(doc.text.count, selecting: true)
+            Formatting.highlight.apply(to: doc)
+            #expect(String(doc.text) == "==selected==")
+        }
+    }
+
     @Test(arguments: ["    one two three", "  - one two three", "12. one two three", "\tone two three"])
     func testWrappedLinesAlignWithContent(line: String) {
         for source in [false, true] {
