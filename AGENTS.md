@@ -10,7 +10,7 @@ When you introduce a build system, document the commands for installing dependen
 
 ## Release
 
-When the user says “release,” run `swift build -c release` from the repository root, install the resulting `slate` executable to `~/.local/bin/slate` using the install command in README.md, and verify that the global `slate` command resolves to the updated executable. Commit the changes included in the release.
+When the user says “release,” run `swift build -c release` from the repository root, install the resulting `slate` executable to `~/.local/bin/slate` using the install command in README.md, and verify that the global `slate` command resolves to the updated executable. Commit the changes included in the release. Check the latest GitHub release tag, increment its minor version, and reset the patch version to zero (for example, `v0.1.1` becomes `v0.2.0`). Push the release commit and tag to GitHub. The tag triggers the Release workflow. Verify that GitHub publishes the release with `slate-macos-universal.zip` attached.
 
 ## Coding Style and Naming
 

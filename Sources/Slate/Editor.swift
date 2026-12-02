@@ -930,7 +930,8 @@ final class Editor {
                 if visible >= 0 && visible + glyph.width <= width {
                     let highlighted = line.source && selection.contains(line.start + offset) ? slate_reverse() : 0
                     let style = terminal.styles[glyph.style, default: 0] | highlighted
-                    terminal.put(row, left + visible, glyph.text, limit: width - visible, style: style)
+                    terminal.put(row, left + visible, glyph.text, limit: width - visible, style: style,
+                                 struck: glyph.style == .strike)
                     if let destination = glyph.destination, glyph.width > 0, row < terminal.height - 1 {
                         let column = left + visible
                         visibleLinks[row, default: []].append((column..<(column + glyph.width), destination))

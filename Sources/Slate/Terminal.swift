@@ -14,7 +14,7 @@ final class Terminal {
     var width: Int { Int(slate_cols()) }
     private(set) var styles: [Markdown.Style: Int32] = [
         .heading: slate_bold(), .subheading: slate_bold(), .marker: slate_dim(), .strong: slate_bold(),
-        .emphasis: slate_underline(), .strike: slate_dim(), .link: slate_underline(), .quote: slate_dim(), .code: slate_bold(),
+        .emphasis: slate_underline(), .link: slate_underline(), .quote: slate_dim(), .code: slate_bold(),
         .highlight: slate_bold() | slate_underline(),
         .codeKeyword: slate_bold(), .codeComment: slate_dim(),
         .codeType: slate_bold(), .codeFunction: slate_underline(),
@@ -234,7 +234,13 @@ final class Terminal {
         text.reduce(0) { $0 + glyph($1, at: $0).1 }
     }
 
-    func put(_ row: Int, _ column: Int, _ value: String, limit: Int, style: Int32 = 0) {
+    static func renderGlyph(_ glyph: String, width: Int, struck: Bool) -> String {
+        // Apple's curses has no strikethrough attribute. This overlay adds no columns.
+        guard struck, width > 0, !glyph.allSatisfy(\.isWhitespace) else { return glyph }
+        return glyph + "\u{0336}"
+    }
+
+    func put(_ row: Int, _ column: Int, _ value: String, limit: Int, style: Int32 = 0, struck: Bool = false) {
         guard row >= 0, row < height, column >= 0, column < width else { return }
         let available = min(limit, width - column - (row == height - 1 ? 1 : 0))
         var display = ""
@@ -242,7 +248,7 @@ final class Terminal {
         for character in value {
             let (glyph, size) = Self.glyph(character, at: used)
             if used + size > available { break }
-            display += glyph
+            display += Self.renderGlyph(glyph, width: size, struck: struck)
             used += size
         }
         guard !display.isEmpty else { return }

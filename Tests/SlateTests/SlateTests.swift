@@ -3,6 +3,14 @@ import Testing
 @testable import Slate
 
 struct SlateTests {
+    @Test func strikethroughOverlaysVisibleGlyphs() {
+        let struck = Terminal.renderGlyph("D", width: 1, struck: true)
+        #expect(struck == "D\u{0336}")
+        #expect(Terminal.renderGlyph("\u{0301}", width: 0, struck: true) == "\u{0301}")
+        #expect(Terminal.renderGlyph("D", width: 1, struck: false) == "D")
+        #expect(Terminal.renderGlyph("    ", width: 4, struck: true) == "    ")
+    }
+
     @Test(arguments: [
         ("before\n```swift\n  first\n\nsecond\n```\nafter", 3, "  first\n\nsecond"),
         ("~~~~\n~~~\ncode\n~~~~~", 2, "~~~\ncode"),
