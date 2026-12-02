@@ -36,6 +36,14 @@ To rename the current file, press Ctrl+P and choose **Rename file**. Type the ne
 
 To delete the current file, press Ctrl+P and choose **Delete file**. Press Enter again to move it to the macOS Trash and return to the file switcher, or press Esc to cancel.
 
+## Automatic Git commits
+
+When Slate opens a folder, press Ctrl+P and choose **Enable automatic Git commits**. Slate remembers this choice for that folder. It uses the Git executable on your PATH and initializes a repository if needed. If the folder belongs to an existing repository, open the repository root. Git uses your configured commit identity.
+
+While Slate is running, it checks for changes every five minutes. The first commit can include files already in the folder. Later commits also include changes made outside Slate and changes to non-Markdown files. Git ignore rules apply to untracked files. Commits stay on the current local branch. Slate pauses automatic commits while there are staged changes, a Git operation is in progress, or HEAD is detached.
+
+Set `"git_auto_commit_minutes"` in `~/.slate.json` to a positive whole number to change the interval, then restart Slate. Choose **Disable automatic Git commits** in the palette to stop future checks.
+
 ## Find and replace
 
 Press Ctrl+F to find text in the current note or Ctrl+T to find and replace. Both commands are also available in the command palette. Type a query to select a match. Use Down for the next match and Up for the previous one. Navigation wraps at either end of the note. Press Enter in the Find field to close the panel and place the cursor after the selected match.

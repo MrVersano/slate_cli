@@ -13,13 +13,32 @@ struct Settings {
     var wordWrap = true
     var switcherSort: SwitcherSort = .modified
 
+    var gitAutoCommitMinutes = 5
+    var gitAutoCommitFolders: Set<String> = []
+    var settingsPath: URL?
+
+    mutating func setGitAutoCommit(_ enabled: Bool, for folder: URL) throws {
+        guard let settingsPath else { return }
+        guard var values = try JSONSerialization.jsonObject(with: Data(contentsOf: settingsPath))
+            as? [String: Any] else {
+            throw SlateError("~/.slate.json must contain a JSON object")
+        }
+        var folders = Set(values["git_auto_commit_folders"] as? [String] ?? [])
+        if enabled { folders.insert(folder.path) } else { folders.remove(folder.path) }
+        values["git_auto_commit_folders"] = folders.sorted()
+        try JSONSerialization.data(withJSONObject: values, options: [.prettyPrinted, .sortedKeys])
+            .write(to: settingsPath, options: .atomic)
+        gitAutoCommitFolders = folders
+    }
+
     static func load(from path: URL) throws -> Settings {
         let defaults = Data("""
         {
           "text_width": 76,
           "minimum_margin": 4,
           "word_wrap": true,
-          "switcher_sort": "modified"
+          "switcher_sort": "modified",
+          "git_auto_commit_minutes": 5
         }
 
         """.utf8)
@@ -59,7 +78,10 @@ struct Settings {
         }
         return try Settings(textWidth: integer("text_width", default: 76, range: 20...240),
                             minimumMargin: integer("minimum_margin", default: 4, range: 0...24),
-                            wordWrap: wordWrap, switcherSort: switcherSort)
+                            wordWrap: wordWrap, switcherSort: switcherSort,
+                            gitAutoCommitMinutes: integer("git_auto_commit_minutes", default: 5, range: 1...Int.max),
+                            gitAutoCommitFolders: Set(values["git_auto_commit_folders"] as? [String] ?? []),
+                            settingsPath: path)
     }
 }
 

@@ -70,6 +70,14 @@ final class Editor {
     private static let goBack = "Go back to previous note"
     private static let goForward = "Go forward to next note"
     private let root: URL
+    private let folderLaunch: Bool
+    private let git = GitAutoCommit()
+    private var gitDeadline: TimeInterval?
+    private var lastGitError: String?
+    private var gitCommand: String {
+        gitDeadline == nil ? "Enable automatic Git commits" : "Disable automatic Git commits"
+    }
+    private var gitInterval: TimeInterval { Double(settings.gitAutoCommitMinutes) * 60 }
     private(set) var document: Document?
     private var backHistory: [URL] = []
     private var forwardHistory: [URL] = []
@@ -90,6 +98,7 @@ final class Editor {
         self.settings = settings
         var directory: ObjCBool = false
         FileManager.default.fileExists(atPath: path.path, isDirectory: &directory)
+        folderLaunch = directory.boolValue
         root = directory.boolValue ? path : path.deletingLastPathComponent()
         if directory.boolValue {
             open(.open)
@@ -99,7 +108,11 @@ final class Editor {
     }
 
     func run() throws {
+        defer { git.finish() }
         let terminal = try Terminal()
+        if folderLaunch, settings.gitAutoCommitFolders.contains(root.path) {
+            gitDeadline = ProcessInfo.processInfo.systemUptime + gitInterval
+        }
         draw(terminal)
         while true {
             let key = terminal.read()
@@ -110,12 +123,56 @@ final class Editor {
                     handle(key, terminal: terminal)
                 }
             }
-            if let deadline = document?.deadline, deadline <= ProcessInfo.processInfo.systemUptime {
+            let now = ProcessInfo.processInfo.systemUptime
+            let saveDue = document?.deadline.map { $0 <= now } ?? false
+            let gitNeedsRedraw = updateGit(now: now)
+            if saveDue, let deadline = document?.deadline, deadline <= now {
                 _ = flush(retry: true)
-            } else if key == nil {
-                continue
             }
+            if key == nil, !saveDue, !gitNeedsRedraw { continue }
             draw(terminal)
+        }
+    }
+
+    @discardableResult
+    private func updateGit(now: TimeInterval) -> Bool {
+        if let (operation, result) = git.poll() {
+            do {
+                try result.get()
+                if operation == .enable {
+                    try settings.setGitAutoCommit(true, for: root)
+                    gitDeadline = now + gitInterval
+                    status = "Automatic Git commits enabled"
+                    if picker == .commands { updateResults() }
+                }
+                if let lastGitError, status == lastGitError { status = "" }
+                lastGitError = nil
+            } catch {
+                let message = Self.clean(error.localizedDescription)
+                if lastGitError != message { status = message }
+                lastGitError = message
+            }
+            return true
+        }
+        guard let gitDeadline, now >= gitDeadline, !git.busy else { return false }
+        self.gitDeadline = now + gitInterval
+        if document?.deadline != nil, !flush(retry: true) { return true }
+        git.start(.snapshot, repository: GitRepository(root: root))
+        return false
+    }
+
+    private func toggleGit() {
+        if gitDeadline != nil {
+            do {
+                try settings.setGitAutoCommit(false, for: root)
+                gitDeadline = nil
+                lastGitError = nil
+                status = "Automatic Git commits disabled"
+            } catch {
+                status = error.localizedDescription
+            }
+        } else if !git.busy {
+            git.start(.enable, repository: GitRepository(root: root))
         }
     }
 
@@ -194,9 +251,14 @@ final class Editor {
             return
         }
         let search = SwitcherSearch(query)
-        let labels = picker == .open ? files : Formatting.allCases.map(\.rawValue) +
-            [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace",
-             Self.toggleWordWrap, Self.goBack, Self.goForward]
+        var commands: [String] = []
+        if document != nil {
+            commands = Formatting.allCases.map(\.rawValue) +
+                [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace",
+                 Self.toggleWordWrap, Self.goBack, Self.goForward]
+        }
+        if folderLaunch { commands.append(gitCommand) }
+        let labels = picker == .open ? files : commands
         results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
             let folded = SwitcherSearch.fold(label)
             var score = search.fuzzyScore(in: folded)
@@ -231,7 +293,7 @@ final class Editor {
             } else if picker != .new {
                 open(.new)
             }
-        case .action("palette"): if document != nil { open(.commands) }
+        case .action("palette"): if document != nil || folderLaunch { open(.commands) }
         case .action("find"): openSearch(replacing: false)
         case .action("replace"): openSearch(replacing: true)
         default:
@@ -313,7 +375,7 @@ final class Editor {
             if document != nil {
                 self.picker = nil
                 status = ""
-            } else if picker == .new {
+            } else if picker == .new || picker == .commands {
                 open(.open)
             }
         case .text(let value):
@@ -359,6 +421,14 @@ final class Editor {
             } else if label == Self.goBack || label == Self.goForward {
                 navigateNotes(forward: label == Self.goForward)
                 return
+            } else if folderLaunch, label == gitCommand {
+                toggleGit()
+                if document == nil {
+                    let message = status
+                    open(.open)
+                    status = message
+                    return
+                }
             } else if label == Self.toggleWordWrap {
                 settings.wordWrap.toggle()
                 document?.topPart = 0
