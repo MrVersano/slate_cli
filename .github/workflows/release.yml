@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build and verify universal executable
+        run: |
+          swift build -c release --arch arm64 --arch x86_64
+          bin_dir="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+          archs="$(xcrun lipo -archs "$bin_dir/slate" | tr ' ' '\n' | sort | xargs)"
+          test "$archs" = "arm64 x86_64"
+          "$bin_dir/slate" --help
+          zip -j -X slate-macos-universal.zip "$bin_dir/slate"
+          unzip -t slate-macos-universal.zip
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" slate-macos-universal.zip \
+            --verify-tag --title "Slate $GITHUB_REF_NAME" \
+            --notes 'Download the universal executable for Apple silicon and Intel Macs running macOS 15 or newer. See the README for installation. This build is distributed without Apple notarization.'
