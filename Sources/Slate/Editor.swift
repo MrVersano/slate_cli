@@ -87,6 +87,7 @@ final class Editor {
     private var forwardHistory: [URL] = []
     private var picker: Picker?
     private var searchPanel: SearchPanel?
+    private var wikiCompletion: WikiCompletion?
     private var query = ""
     private var choice = 0
     private var files: [String] = []
@@ -206,36 +207,40 @@ final class Editor {
         if picker == .open {
             previews.removeAll()
             searchableLines.removeAll()
-            let manager = FileManager.default
-            let walker = manager.enumerator(atPath: root.path)
-            var entries: [(path: String, folded: String, modified: Date)] = []
-            while let relative = walker?.nextObject() as? String {
-                let url = root.appendingPathComponent(relative)
-                if url.lastPathComponent.hasPrefix(".") {
-                    walker?.skipDescendants()
-                } else if Self.noteExtensions.contains(url.pathExtension.lowercased()) {
-                    var directory: ObjCBool = false
-                    if manager.fileExists(atPath: url.path, isDirectory: &directory), !directory.boolValue {
-                        let modified: Date
-                        if settings.switcherSort == .modified {
-                            modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-                                .contentModificationDate ?? .distantPast
-                        } else {
-                            modified = .distantPast
-                        }
-                        entries.append((relative, SwitcherSearch.fold(relative), modified))
-                    }
-                }
-            }
-            files = entries.sorted {
-                if $0.modified != $1.modified { return $0.modified > $1.modified }
-                return ($0.folded, $0.path) < ($1.folded, $1.path)
-            }.map(\.path)
+            files = notePaths()
         }
         updateResults()
     }
 
-    private static let noteExtensions: Set<String> = ["md", "markdown", "mdown"]
+    private func notePaths() -> [String] {
+        let manager = FileManager.default
+        let walker = manager.enumerator(atPath: root.path)
+        var entries: [(path: String, folded: String, modified: Date)] = []
+        while let relative = walker?.nextObject() as? String {
+            let url = root.appendingPathComponent(relative)
+            if url.lastPathComponent.hasPrefix(".") {
+                walker?.skipDescendants()
+            } else if Self.noteExtensions.contains(url.pathExtension.lowercased()) {
+                var directory: ObjCBool = false
+                if manager.fileExists(atPath: url.path, isDirectory: &directory), !directory.boolValue {
+                    let modified: Date
+                    if settings.switcherSort == .modified {
+                        modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                            .contentModificationDate ?? .distantPast
+                    } else {
+                        modified = .distantPast
+                    }
+                    entries.append((relative, SwitcherSearch.fold(relative), modified))
+                }
+            }
+        }
+        return entries.sorted {
+            if $0.modified != $1.modified { return $0.modified > $1.modified }
+            return ($0.folded, $0.path) < ($1.folded, $1.path)
+        }.map(\.path)
+    }
+
+    static let noteExtensions: Set<String> = ["md", "markdown", "mdown"]
 
     static func noteDisplayPath(_ path: String) -> String {
         let fileExtension = (path as NSString).pathExtension
@@ -289,6 +294,7 @@ final class Editor {
     }
 
     private func handle(_ key: Key, terminal: Terminal) {
+        if picker == nil, searchPanel == nil, let document, handleWikiCompletion(key, doc: document) { return }
         switch key {
         case .click(let row, let column):
             guard picker == nil, searchPanel == nil, let document,
@@ -314,7 +320,90 @@ final class Editor {
                 handlePicker(key, picker: picker)
             } else if let document {
                 edit(key, doc: document, page: max(1, terminal.height - 5), width: bodyWidth(in: terminal))
+                if folderLaunch {
+                    switch key {
+                    case .text, .action("backspace"), .action("delete"):
+                        updateWikiCompletion(in: document)
+                    default: break
+                    }
+                }
             }
+        }
+    }
+
+    private func handleWikiCompletion(_ key: Key, doc: Document) -> Bool {
+        guard var completion = wikiCompletion else { return false }
+        switch key {
+        case .action("up"), .action("down"):
+            guard !completion.matches.isEmpty else {
+                wikiCompletion = nil
+                return false
+            }
+            let step = if case .action("up") = key { -1 } else { 1 }
+            completion.choice = max(0, min(completion.matches.count - 1, completion.choice + step))
+            wikiCompletion = completion
+            return true
+        case .action("enter"), .action("tab"):
+            wikiCompletion = nil
+            guard completion.matches.indices.contains(completion.choice),
+                  let link = WikiLink.atCursor(in: doc) else { return false }
+            doc.replace("[[\(completion.matches[completion.choice])]]", in: link.range)
+            goalColumn = nil
+            return true
+        case .action("escape"):
+            wikiCompletion = nil
+            return true
+        case .text, .action("backspace"), .action("delete"):
+            return false
+        default:
+            wikiCompletion = nil
+            return false
+        }
+    }
+
+    private func updateWikiCompletion(in doc: Document) {
+        guard let link = WikiLink.atCursor(in: doc), !link.closed else {
+            wikiCompletion = nil
+            return
+        }
+        let targets = wikiCompletion?.targets ?? WikiLink.targets(for: notePaths())
+        wikiCompletion = WikiCompletion(targets: targets, matches: WikiLink.matches(link.target, in: targets))
+    }
+
+    func followWikiLink(in doc: Document) -> Bool {
+        guard folderLaunch, let link = WikiLink.atCursor(in: doc), link.closed else { return false }
+        do {
+            let paths = notePaths()
+            if let target = try link.resolve(in: paths) {
+                let path = root.appendingPathComponent(target)
+                try validateWikiPath(path)
+                if path != doc.path { openNote(at: path) }
+            } else {
+                let relative = root.appendingPathComponent(link.target)
+                let directory = relative.deletingLastPathComponent()
+                let components = link.target.split(separator: "/", omittingEmptySubsequences: false)
+                guard components.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else {
+                    throw SlateError("Enter a note name inside the opened folder")
+                }
+                try validateWikiPath(directory)
+                guard flush() else { return true }
+                let suffix = relative.pathExtension
+                let fileExtension = Self.noteExtensions.contains(suffix.lowercased()) ? suffix : "md"
+                recordVisit(to: try Document.create(named: relative.lastPathComponent, in: directory,
+                                                    fileExtension: fileExtension))
+            }
+        } catch {
+            status = error.localizedDescription
+        }
+        return true
+    }
+
+    private func validateWikiPath(_ path: URL) throws {
+        let rootPath = root.resolvingSymlinksInPath().path
+        let resolved = path.resolvingSymlinksInPath().path
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        guard resolved == rootPath || resolved.hasPrefix(prefix) else {
+            throw SlateError("Wikilink points outside the opened folder")
         }
     }
 
@@ -578,6 +667,7 @@ final class Editor {
     }
 
     private func showNote(_ note: Document) {
+        wikiCompletion = nil
         document = note
         goalColumn = nil
         picker = nil
@@ -628,6 +718,7 @@ final class Editor {
             case "delete-line": doc.deleteLine()
             case "enter": doc.insertNewline()
             case "open-link":
+                if followWikiLink(in: doc) { return }
                 guard let url = doc.linkAtCursor() else {
                     status = "No link at cursor"
                     return
@@ -746,7 +837,26 @@ final class Editor {
         }
         if let picker { cursor = drawPicker(picker, terminal: terminal) }
         if let searchPanel { cursor = drawSearch(searchPanel, terminal: terminal) }
+        if let wikiCompletion, !wikiCompletion.matches.isEmpty, let cursor {
+            drawWikiCompletion(wikiCompletion, terminal: terminal, cursor: cursor)
+        }
         terminal.present(cursor: cursor)
+    }
+
+    private func drawWikiCompletion(_ completion: WikiCompletion, terminal: Terminal, cursor: (Int, Int)) {
+        let above = max(0, cursor.0 - 2)
+        let below = max(0, terminal.height - cursor.0 - 2)
+        let count = min(5, completion.matches.count, max(above, below))
+        let width = min(48, terminal.width)
+        guard count > 0, width > 2 else { return }
+        let top = below >= count ? cursor.0 + 1 : cursor.0 - count
+        let left = max(0, min(cursor.1, terminal.width - width))
+        let start = max(0, completion.choice - count + 1)
+        for (index, match) in completion.matches.dropFirst(start).prefix(count).enumerated() {
+            let style = start + index == completion.choice ? slate_reverse() : 0
+            terminal.put(top + index, left, String(repeating: " ", count: width), limit: width, style: style)
+            terminal.put(top + index, left + 1, match, limit: width - 2, style: style)
+        }
     }
 
     private struct DisplayLine {
@@ -780,7 +890,8 @@ final class Editor {
             let end = start + layout.lines[index].count
             let source = index == active || (!selection.isEmpty && selection.lowerBound <= end && selection.upperBound > start)
             let parts = fenceLine && !source ? [] : codeBlocks.segments(at: index)
-                ?? Markdown.segments(line, source: source, code: code != .markdown)
+                ?? Markdown.segments(line, source: source, code: code != .markdown, showWikiLinks: folderLaunch,
+                                     cursor: index == active ? doc.cursor - start : nil)
             let indent = settings.wordWrap ? Markdown.continuationIndent(line, code: code != .markdown) : 0
             let rows = VisualLine.rows(for: parts, width: settings.wordWrap ? width : nil,
                                        continuationIndent: indent, showEnd: source)

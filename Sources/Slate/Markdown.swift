@@ -10,11 +10,13 @@ enum Markdown {
         let text: String
         let style: Style
         let destination: String?
+        let hidden: Bool
 
-        init(_ text: String, _ style: Style, destination: String? = nil) {
+        init(_ text: String, _ style: Style, destination: String? = nil, hidden: Bool = false) {
             self.text = text
             self.style = style
             self.destination = destination
+            self.hidden = hidden
         }
     }
 
@@ -87,7 +89,9 @@ enum Markdown {
         return Terminal.columns(line.prefix { $0 == " " || $0 == "\t" })
     }
 
-    static func segments(_ line: String, source: Bool, code: Bool) -> [Segment] {
+    static func segments(
+        _ line: String, source: Bool, code: Bool, showWikiLinks: Bool = false, cursor: Int? = nil
+    ) -> [Segment] {
         if code || fenceParts(line) != nil { return [Segment(line, .code)] }
         let string = line as NSString
         let full = NSRange(location: 0, length: string.length)
@@ -108,8 +112,43 @@ enum Markdown {
                 parts.append(Segment(source || marker.first?.isNumber == true ? marker : "•" + marker.dropFirst(), .marker))
             }
         }
-        for match in inline.matches(in: line, range: NSRange(location: start, length: full.length - start)) {
-            parts.append(Segment(string.substring(with: NSRange(location: start, length: match.range.location - start)), base))
+        let wikiLinks = showWikiLinks && line.contains("[[")
+            ? WikiLink.syntaxMatches(in: line).filter { $0.closed && !$0.target.isEmpty }
+            : []
+        var wikiIndex = 0
+        var inlineSource = line
+        if !wikiLinks.isEmpty {
+            // Keep UTF-16 ranges stable while shielding wikilink names from inline Markdown parsing.
+            let masked = NSMutableString(string: line)
+            for link in wikiLinks {
+                let range = NSRange(link.full, in: line)
+                masked.replaceCharacters(in: range, with: String(repeating: "!", count: range.length))
+            }
+            inlineSource = masked as String
+        }
+
+        func appendText(_ range: NSRange, style: Style) {
+            var position = range.location
+            let end = NSMaxRange(range)
+            while wikiIndex < wikiLinks.count {
+                let link = wikiLinks[wikiIndex]
+                let fullRange = NSRange(link.full, in: line)
+                guard NSMaxRange(fullRange) <= end else { break }
+                wikiIndex += 1
+                guard fullRange.location >= position else { continue }
+                parts.append(Segment(string.substring(with: NSRange(location: position,
+                                                                    length: fullRange.location - position)), style))
+                let revealed = cursor.map { link.containsCursor($0, in: line) } ?? false
+                parts.append(Segment("[[", .marker, hidden: !revealed))
+                parts.append(Segment(String(line[link.target]), .link))
+                parts.append(Segment("]]", .marker, hidden: !revealed))
+                position = NSMaxRange(fullRange)
+            }
+            parts.append(Segment(string.substring(with: NSRange(location: position, length: end - position)), style))
+        }
+
+        for match in inline.matches(in: inlineSource, range: NSRange(location: start, length: full.length - start)) {
+            appendText(NSRange(location: start, length: match.range.location - start), style: base)
             if match.range(at: 5).location != NSNotFound {
                 parts.append(Segment(string.substring(with: source ? match.range : match.range(at: 5)), .link,
                                      destination: string.substring(with: match.range(at: 6))))
@@ -125,12 +164,12 @@ enum Markdown {
                 default: style = code ? .code : .emphasis
                 }
                 if source { parts.append(Segment(marker, .marker)) }
-                parts.append(Segment(string.substring(with: match.range(at: markerGroup + 1)), style))
+                appendText(match.range(at: markerGroup + 1), style: style)
                 if source { parts.append(Segment(marker, .marker)) }
             }
             start = NSMaxRange(match.range)
         }
-        parts.append(Segment(string.substring(from: start), base))
+        appendText(NSRange(location: start, length: full.length - start), style: base)
         return parts
     }
 }

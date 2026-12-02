@@ -26,7 +26,7 @@ struct VisualLine {
     static func rows(
         for segments: [Markdown.Segment], width: Int?, continuationIndent: Int, showEnd: Bool
     ) -> [Self] {
-        let characters = segments.flatMap { part in part.text.map { ($0, part.style, part.destination) } }
+        let characters = segments.flatMap { part in part.text.map { ($0, part.style, part.destination, part.hidden) } }
         let limit = width ?? Int.max
         let hanging = min(continuationIndent, max(0, limit - 2))
         var rows: [Self] = []
@@ -37,9 +37,13 @@ struct VisualLine {
             var column = indent
             var wordBreak = 0
             var hasWord = false
-            for (character, style, destination) in characters.dropFirst(start) {
+            for (character, style, destination, hidden) in characters.dropFirst(start) {
+                if hidden {
+                    glyphs.append(Glyph(text: "", column: column, width: 0, style: style, destination: nil))
+                    continue
+                }
                 let (text, size) = Terminal.glyph(character, at: column)
-                if column + size > limit, !glyphs.isEmpty {
+                if column + size > limit, column > indent {
                     if character.isWhitespace, hasWord {
                         // Keep a separator at the wrap boundary without drawing it outside the row.
                         glyphs.append(Glyph(text: "", column: column, width: 0, style: style, destination: destination))

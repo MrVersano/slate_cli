@@ -36,6 +36,10 @@ In the file switcher, type a name and press Ctrl+N to create the note directly. 
 
 Alt+[ and Alt+] move back and forward through notes visited in the current session when your terminal forwards those shortcuts. Command+Shift+[ and Command+Shift+] also work with terminal forwarding. You can also press Ctrl+P and choose **Go back to previous note** or **Go forward to next note**. Opening a different note from the switcher or creating a note clears forward history.
 
+When Slate opens a folder, type `[[` to start a wikilink. Continue typing to fuzzy-search note names, use Up or Down to select a match, and press Enter or Tab to insert the link. Esc dismisses suggestions. You can also type a link directly, such as `[[Meeting notes]]` or `[[Projects/Plan]]`. Use a path relative to the opened folder and include the extension when needed to distinguish notes with the same name.
+
+Slate shows wikilinks as link text and reveals the double brackets while the cursor is inside the link. Press Ctrl+Enter with the cursor inside a wikilink to open its target in Slate. If the target is missing, Slate creates and opens a blank note. Slate uses `.md` by default and can create notes in existing subfolders.
+
 To rename the current file, press Ctrl+P and choose **Rename file**. Type the new name without its extension and press Enter. The file keeps its folder and extension.
 
 To delete the current file, press Ctrl+P and choose **Delete file**. Press Enter again to move it to the macOS Trash and return to the file switcher, or press Esc to cancel.
@@ -65,7 +69,7 @@ Search is case-sensitive. Press Ctrl+R in either panel to toggle regular express
 | Ctrl+F | Find in the current note |
 | Ctrl+T | Find and replace in the current note |
 | Ctrl+O | Open the file switcher |
-| Ctrl+Enter | Open the Markdown link under the cursor |
+| Ctrl+Enter | Open the link under the cursor or create a missing wikilink target |
 | Left click on a link | Open the link in a terminal with mouse reporting |
 | Alt+[ | Go back to the previous note |
 | Alt+] | Go forward to the next note |

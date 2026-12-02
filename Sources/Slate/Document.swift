@@ -56,8 +56,8 @@ final class Document {
         }
     }
 
-    static func create(named name: String, in directory: URL) throws -> Document {
-        let path = try notePath(named: name, in: directory, extension: "md")
+    static func create(named name: String, in directory: URL, fileExtension: String = "md") throws -> Document {
+        let path = try notePath(named: name, in: directory, extension: fileExtension)
         let descriptor = open(path.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         if descriptor < 0, errno == EEXIST {
             throw SlateError("\(path.lastPathComponent) already exists")
