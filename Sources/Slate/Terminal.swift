@@ -16,6 +16,8 @@ final class Terminal {
         .heading: slate_bold(), .subheading: slate_bold(), .marker: slate_dim(), .strong: slate_bold(),
         .emphasis: slate_underline(), .strike: slate_dim(), .link: slate_underline(), .quote: slate_dim(), .code: slate_bold(),
         .highlight: slate_bold() | slate_underline(),
+        .codeKeyword: slate_bold(), .codeComment: slate_dim(),
+        .codeType: slate_bold(), .codeFunction: slate_underline(),
     ]
 
     init() throws {
@@ -35,6 +37,8 @@ final class Terminal {
                 let colors: [(Markdown.Style, Int32)] = [
                     (.heading, COLOR_CYAN), (.subheading, COLOR_BLUE), (.marker, COLOR_CYAN),
                     (.code, COLOR_YELLOW), (.link, COLOR_CYAN),
+                    (.codeKeyword, COLOR_MAGENTA), (.codeLiteral, COLOR_YELLOW),
+                    (.codeString, COLOR_GREEN), (.codeType, COLOR_CYAN), (.codeFunction, COLOR_BLUE),
                 ]
                 for (index, entry) in colors.enumerated() {
                     let number = Int16(index + 1)

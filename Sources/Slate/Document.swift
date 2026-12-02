@@ -24,6 +24,7 @@ final class Document {
     var topPart = 0
     var left = 0
 
+    private(set) var textRevision = 0
     var text: [Character] { state.text }
     var cursor: Int { state.cursor }
     var selection: Range<Int> {
@@ -272,6 +273,7 @@ final class Document {
         // Rebuild grapheme boundaries when an insertion joins an adjacent character.
         let prefix = String(text[..<range.lowerBound]) + value
         state.text = Array(prefix + String(text[range.upperBound...]))
+        textRevision += 1
         move(prefix.count)
         scheduleSave()
     }
@@ -286,6 +288,7 @@ final class Document {
             redo.append(state)
             state = snapshot
         }
+        textRevision += 1
         scheduleSave()
     }
 

@@ -4,9 +4,11 @@ Slate is a Markdown editor for the macOS terminal. It shows highlighted Markdown
 
 Wrap text in `==` on both sides to highlight it, as in `==important==`. Use **Highlight** in the Ctrl+P command palette to add the markers.
 
+Fenced code blocks use syntax highlighting when the opening fence names Swift (`swift`), Python (`python` or `py`), JavaScript (`javascript` or `js`), TypeScript (`typescript` or `ts`), JSON (`json`), Bash (`bash` or `sh`), or SQL (`sql`). Untagged blocks, unknown tags, and blocks over 256 KiB use the standard code style.
+
 ## Build and install
 
-Build from the repository root on macOS using Swift 6.0 or newer from Xcode or the Xcode Command Line Tools. There are no package dependencies or required environment variables. The resulting `slate` executable runs on macOS 15 or newer using system libraries.
+Build from the repository root on macOS using Swift 6.0 or newer from Xcode or the Xcode Command Line Tools. Run `swift package resolve` to fetch Tree-sitter and its language grammars, or let the build resolve them automatically. No environment variables are required. The resulting `slate` executable runs on macOS 15 or newer with the parsers linked in.
 
 ```sh
 swift build -c release

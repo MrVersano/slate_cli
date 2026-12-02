@@ -3,6 +3,7 @@ import Foundation
 enum Markdown {
     enum Style: Hashable {
         case text, heading, subheading, quote, marker, code, strong, emphasis, strike, highlight, link
+        case codeKeyword, codeLiteral, codeString, codeComment, codeType, codeFunction
     }
 
     struct Segment {

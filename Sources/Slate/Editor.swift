@@ -94,6 +94,10 @@ final class Editor {
     private(set) var results: [String] = []
     private var status = ""
     private var goalColumn: Int?
+    private let codeHighlighter = CodeHighlighter()
+    private weak var highlightedDocument: Document?
+    private var highlightedRevision: Int?
+    private var codeBlocks: CodeBlocks?
     private var visibleLinks: [Int: [(columns: Range<Int>, destination: String)]] = [:]
 
     init(path: URL, settings: Settings) throws {
@@ -704,18 +708,22 @@ final class Editor {
         let active = layout.row(at: doc.cursor)
         let selection = doc.selection
         var display: [DisplayLine] = []
-        var fence: String?
-        for index in 0...min(lastLine, layout.lines.count - 1) {
-            // Earlier lines are only needed to establish the open code fence.
+        if highlightedDocument !== doc || highlightedRevision != doc.textRevision {
+            highlightedDocument = doc
+            highlightedRevision = doc.textRevision
+            codeBlocks = CodeBlocks(lines: layout.lines, highlighter: codeHighlighter)
+        }
+        guard let codeBlocks else { return [] }
+        for index in firstLine..<min(lastLine + 1, layout.lines.count) {
             let line = String(layout.lines[index])
-            let code = fence != nil
-            let fenceLine = Markdown.updateFence(&fence, with: line)
-            guard index >= firstLine else { continue }
+            let code = codeBlocks.rows[index]
+            let fenceLine = code == .fence
             let start = layout.starts[index]
             let end = start + layout.lines[index].count
             let source = index == active || (!selection.isEmpty && selection.lowerBound <= end && selection.upperBound > start)
-            let parts = fenceLine && !source ? [] : Markdown.segments(line, source: source, code: code)
-            let indent = settings.wordWrap ? Markdown.continuationIndent(line, code: code || fenceLine) : 0
+            let parts = fenceLine && !source ? [] : codeBlocks.segments(at: index)
+                ?? Markdown.segments(line, source: source, code: code != .markdown)
+            let indent = settings.wordWrap ? Markdown.continuationIndent(line, code: code != .markdown) : 0
             let rows = VisualLine.rows(for: parts, width: settings.wordWrap ? width : nil,
                                        continuationIndent: indent, showEnd: source)
             for (part, visual) in rows.enumerated() {
