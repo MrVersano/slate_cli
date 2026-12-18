@@ -25,8 +25,8 @@
 | Option+Up / Down | Move the current line or selected lines up or down |
 | Command+Backspace / Ctrl+U | Delete the current line |
 | Option+Backspace / Ctrl+W | Delete the previous word or the selection |
-| Ctrl+A / Ctrl+E | Jump to the start or end of the line |
-| Ctrl+G | Select all |
+| Home / Ctrl+E | Jump to the start or end of the line |
+| Ctrl+A / Ctrl+G | Select all text in the note |
 | Command+C / Command+X / Command+V | Copy / cut / paste with the macOS clipboard when forwarded by the terminal |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste with the macOS clipboard. Ctrl+C with no selection inside a fenced code block copies all its code. |
 | Command+Z / Ctrl+Z | Undo (Command+Z requires terminal forwarding) |
@@ -38,7 +38,7 @@
 
 Your terminal's normal Command+V paste also works when it sends bracketed paste. Terminals that handle Command+C or Command+X themselves need a key mapping to forward those shortcuts to Slate. Use Ctrl+C and Ctrl+X for the Slate selection with the stock Terminal profile.
 
-Ghostty's default Command+Left and Command+Right send the same bytes as Ctrl+A and Ctrl+E. Slate uses those bytes for line jumps and binds Select All to Ctrl+G.
+Ghostty's default Command+Left and Command+Right send the same bytes as Ctrl+A and Ctrl+E. This means Command+Left selects the entire note. To jump to the start of the line, use Home or map Command+Left to Esc `[1;9D`.
 
 ## Terminal key mappings
 

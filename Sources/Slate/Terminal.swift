@@ -88,10 +88,10 @@ final class Terminal {
         KEY_SF: "select-down", KEY_SHOME: "select-home", KEY_SEND: "select-end",
     ]
 
-    private static let controls: [UInt32: String] = [
+    static let controls: [UInt32: String] = [
         9: "tab", 8: "backspace", 127: "backspace", 10: "enter", 13: "enter",
         // Ghostty sends Ctrl+A and Ctrl+E for Command+Left and Command+Right.
-        1: "home", 5: "end", 7: "select-all",
+        1: "select-all", 5: "end", 7: "select-all",
         21: "delete-line", 23: "delete-word-backward",
         14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy-code-or-selection",
         6: "find", 20: "replace", 18: "search-regex", 12: "replace-all",
@@ -189,7 +189,7 @@ final class Terminal {
         case "[1;9B": return "document-end"
         case "[1;10A": return "select-document-start"
         case "[1;10B": return "select-document-end"
-        case "[97;9u": return "select-all"
+        case "[97;9u", "[97;5u", "[27;5;97~": return "select-all"
         case "[1;3A": return "move-line-up"
         case "[1;3B": return "move-line-down"
         case "[99;9u": return "copy"

@@ -422,6 +422,11 @@ struct SlateTests {
         }
     }
 
+    @Test func testSelectAllControlKeys() {
+        #expect(Terminal.controls[1] == "select-all")
+        #expect(Terminal.controls[7] == "select-all")
+    }
+
     @Test(arguments: [
         ("[", "note-back"), ("]", "note-forward"),
         ("[91;3u", "note-back"), ("[93;3u", "note-forward"),
@@ -430,7 +435,7 @@ struct SlateTests {
         ("[91:123;10u", "note-back"), ("[93:125;10u", "note-forward"),
         ("b", "word-left"), ("[1;4C", "select-word-right"), ("[1;10D", "select-home"),
         ("[1;9C", "end"), ("[1;9D", "home"), ("[1;3A", "move-line-up"), ("[1;3B", "move-line-down"),
-        ("[97;9u", "select-all"),
+        ("[97;9u", "select-all"), ("[97;5u", "select-all"), ("[27;5;97~", "select-all"),
         ("\u{7f}", "delete-word-backward"), ("\u{8}", "delete-word-backward"),
         ("[127;3u", "delete-word-backward"), ("[127;9u", "delete-line"),
         ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
