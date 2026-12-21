@@ -97,6 +97,12 @@ final class Editor {
     private(set) var results: [String] = []
     private var status = ""
     private var goalColumn: Int?
+    private var pendingScroll = 0
+    private var mouseOffset: Int?
+    private var mouseMoved = false
+    private var pressedLink: URL?
+    private var visibleRows: [Int: (line: DisplayLine, layoutStart: Int, left: Int, scroll: Int)] = [:]
+    private static let wheelLines = 3
     private let codeHighlighter = CodeHighlighter()
     private weak var highlightedDocument: Document?
     private var highlightedRevision: Int?
@@ -296,11 +302,12 @@ final class Editor {
     private func handle(_ key: Key, terminal: Terminal) {
         if picker == nil, searchPanel == nil, let document, handleWikiCompletion(key, doc: document) { return }
         switch key {
-        case .click(let row, let column):
-            guard picker == nil, searchPanel == nil, let document,
-                  let link = visibleLinks[row]?.first(where: { $0.columns.contains(column) }),
-                  let url = document.linkURL(for: link.destination) else { return }
-            openLink(url)
+        case .mouse(let phase, let row, let column):
+            guard picker == nil, searchPanel == nil, let document else { return }
+            handleMouse(phase, row: row, column: column, doc: document)
+        case .scroll(let delta):
+            guard picker == nil, searchPanel == nil, document != nil else { return }
+            pendingScroll += delta * Self.wheelLines
         case .action("open"): open(.open)
         case .action("note-back"): navigateNotes(forward: false)
         case .action("note-forward"): navigateNotes(forward: true)
@@ -329,6 +336,33 @@ final class Editor {
                 }
             }
         }
+    }
+
+    private func handleMouse(_ phase: MousePhase, row: Int, column: Int, doc: Document) {
+        switch phase {
+        case .press:
+            pressedLink = visibleLinks[row]?.first(where: { $0.columns.contains(column) })
+                .flatMap { doc.linkURL(for: $0.destination) }
+            mouseOffset = offset(atRow: row, column: column)
+            mouseMoved = false
+            guard let offset = mouseOffset else { return }
+            goalColumn = nil
+            doc.move(offset)
+        case .drag:
+            guard let start = mouseOffset, let offset = offset(atRow: row, column: column) else { return }
+            if offset != start { mouseMoved = true }
+            goalColumn = nil
+            doc.move(offset, selecting: true)
+        case .release:
+            defer { mouseOffset = nil; pressedLink = nil }
+            if mouseOffset != nil, !mouseMoved, let url = pressedLink { openLink(url) }
+        }
+    }
+
+    private func offset(atRow row: Int, column: Int) -> Int? {
+        guard let hit = visibleRows[row] else { return nil }
+        let visual = hit.line.visual
+        return hit.layoutStart + visual.offset(at: column - hit.left + hit.scroll, includingEnd: hit.line.lastPart)
     }
 
     private func handleWikiCompletion(_ key: Key, doc: Document) -> Bool {
@@ -687,7 +721,7 @@ final class Editor {
 
     private func edit(_ key: Key, doc: Document, page: Int, width: Int) {
         switch key {
-        case .click:
+        case .mouse, .scroll:
             break
         case .text(let value):
             goalColumn = nil
@@ -823,6 +857,7 @@ final class Editor {
             return
         }
         visibleLinks.removeAll(keepingCapacity: true)
+        visibleRows.removeAll(keepingCapacity: true)
         let body = bodyWidth(in: terminal)
         let left = (terminal.width - body) / 2
         var cursor: (Int, Int)?
@@ -906,8 +941,31 @@ final class Editor {
         return display
     }
 
+    /// Scrolls the viewport by the pending wheel rows, moving the cursor only if it would leave the view.
+    private func applyPendingScroll(_ doc: Document, layout: DocumentLayout, width: Int, height: Int) {
+        let delta = pendingScroll
+        pendingScroll = 0
+        let activeLine = layout.row(at: doc.cursor)
+        let reach = abs(delta)
+        let display = displayLines(layout, doc: doc, width: width, from: max(0, min(activeLine, doc.top) - reach),
+                                   through: max(activeLine, doc.top) + height + reach)
+        guard !display.isEmpty,
+              let active = display.lastIndex(where: { $0.line == activeLine && $0.start <= doc.cursor }) else { return }
+        let current = display.lastIndex {
+            $0.line < doc.top || ($0.line == doc.top && $0.part <= doc.topPart)
+        } ?? 0
+        let top = max(0, min(current + delta, display.count - 1))
+        doc.top = display[top].line
+        doc.topPart = display[top].part
+        let bottom = min(top + height - 1, display.count - 1)
+        guard active < top || active > bottom else { return }
+        goalColumn = nil
+        doc.move(display[active < top ? top : bottom].start)
+    }
+
     private func drawDocument(_ doc: Document, terminal: Terminal, left: Int, width: Int, height: Int) -> (Int, Int) {
         let layout = DocumentLayout(doc.text)
+        if pendingScroll != 0 { applyPendingScroll(doc, layout: layout, width: width, height: height) }
         let activeLine = layout.row(at: doc.cursor)
         let firstLine = max(0, activeLine - height + 1)
         let display = displayLines(layout, doc: doc, width: width, from: firstLine, through: activeLine + height)
@@ -924,6 +982,7 @@ final class Editor {
         for (index, line) in display.dropFirst(top).prefix(height).enumerated() {
             let row = index + 2
             let scroll = line.line == activeLine ? doc.left : 0
+            visibleRows[row] = (line, layout.starts[line.line], left, scroll)
             for (offset, glyph) in line.visual.glyphs.enumerated() {
                 let visible = glyph.column - scroll
                 guard visible < width else { break }

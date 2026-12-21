@@ -197,6 +197,25 @@ final class Document {
     }
 
     func insertNewline() {
+        if selection.isEmpty {
+            let start = text[..<cursor].lastIndex(of: "\n").map { $0 + 1 } ?? 0
+            let end = text[cursor...].firstIndex(of: "\n") ?? text.count
+            let line = String(text[start..<end])
+            if let prefix = Markdown.quotePrefix(line), cursor - start >= prefix.count {
+                var fence: String?
+                for line in text[..<start].split(separator: "\n") {
+                    Markdown.updateFence(&fence, with: String(line))
+                }
+                if fence == nil {
+                    if cursor == end, line.count == prefix.count {
+                        replace("", in: start..<cursor)
+                    } else {
+                        replace("\n" + prefix)
+                    }
+                    return
+                }
+            }
+        }
         guard selection.isEmpty, cursor == text.count || text[cursor] == "\n" else {
             replace("\n")
             return

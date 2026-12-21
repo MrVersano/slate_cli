@@ -79,6 +79,22 @@ struct SlateTests {
         }
     }
 
+    @Test func testEnterInQuote() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("> hello world")
+            doc.insertNewline()
+            #expect(String(doc.text) == "> hello world\n> ")
+            doc.insertNewline()
+            #expect(String(doc.text) == "> hello world\n")
+            let other = try Document(directory.appendingPathComponent("other.md"))
+            other.replace("> a\n> bc")
+            other.move(7)
+            other.insertNewline()
+            #expect(String(other.text) == "> a\n> b\n> c")
+        }
+    }
+
     @Test func testEnterWithinListAndWithSelection() throws {
         try withTemporaryDirectory { directory in
             let doc = try Document(directory.appendingPathComponent("notes.md"))
@@ -422,8 +438,10 @@ struct SlateTests {
         }
     }
 
-    @Test func testSelectAllControlKeys() {
-        #expect(Terminal.controls[1] == "select-all")
+    @Test func testGhosttyCommandArrowsAndSelectAllControlKeys() {
+        // Ghostty sends 0x01 and 0x05 for Command+Left and Command+Right.
+        #expect(Terminal.controls[1] == "home")
+        #expect(Terminal.controls[5] == "end")
         #expect(Terminal.controls[7] == "select-all")
     }
 
@@ -456,6 +474,21 @@ struct SlateTests {
         #expect(Terminal.mouseEvent("[<0;32;4m")?.pressed == false)
         #expect(Terminal.mouseEvent("[<1;32;4m") == nil)
         #expect(Terminal.mouseEvent("[<0;0;4m") == nil)
+    }
+
+    @Test func testMouseDragReports() {
+        let drag = Terminal.dragEvent("[<32;12;6M")
+        #expect(drag?.row == 5)
+        #expect(drag?.column == 11)
+        #expect(Terminal.dragEvent("[<32;12;6m") == nil)
+        #expect(Terminal.dragEvent("[<0;12;6M") == nil)
+    }
+
+    @Test func testMouseWheelReports() {
+        #expect(Terminal.wheelDelta("[<64;10;5M") == -1)
+        #expect(Terminal.wheelDelta("[<65;10;5M") == 1)
+        #expect(Terminal.wheelDelta("[<0;10;5M") == nil)
+        #expect(Terminal.wheelDelta("[<64;10;5m") == nil)
     }
 
     @Test(arguments: [false, true])

@@ -60,6 +60,15 @@ enum Markdown {
     }
 
     // An empty continuation ends the list by clearing the current item.
+    private static let quoteLine = try! NSRegularExpression(pattern: #"^ {0,3}(?:> ?)+"#)
+
+    /// The leading blockquote markers of a line (including nesting), or nil if it isn't a quote.
+    static func quotePrefix(_ line: String) -> String? {
+        guard let match = quoteLine.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length))
+        else { return nil }
+        return (line as NSString).substring(with: match.range)
+    }
+
     static func nextListPrefix(_ line: String) -> String? {
         let source = line as NSString
         let full = NSRange(location: 0, length: source.length)

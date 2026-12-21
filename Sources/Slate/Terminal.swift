@@ -2,14 +2,16 @@ import Curses
 import Darwin
 import Foundation
 
+enum MousePhase { case press, drag, release }
+
 enum Key {
     case text(String)
     case action(String)
-    case click(row: Int, column: Int)
+    case mouse(MousePhase, row: Int, column: Int)
+    case scroll(Int)
 }
 
 final class Terminal {
-    private var mouseDown: (row: Int, column: Int)?
     var height: Int { Int(slate_rows()) }
     var width: Int { Int(slate_cols()) }
     private(set) var styles: [Markdown.Style: Int32] = [
@@ -52,13 +54,13 @@ final class Terminal {
                 }
             }
         }
-        fputs("\u{1b}[?2004h\u{1b}[?1006h\u{1b}[?1000h", stdout)
+        fputs("\u{1b}[?2004h\u{1b}[?1006h\u{1b}[?1002h", stdout)
         fflush(stdout)
     }
 
 
     deinit {
-        fputs("\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?2004l", stdout)
+        fputs("\u{1b}[?1002l\u{1b}[?1006l\u{1b}[?2004l", stdout)
         fflush(stdout)
         endwin()
     }
@@ -91,7 +93,7 @@ final class Terminal {
     static let controls: [UInt32: String] = [
         9: "tab", 8: "backspace", 127: "backspace", 10: "enter", 13: "enter",
         // Ghostty sends Ctrl+A and Ctrl+E for Command+Left and Command+Right.
-        1: "select-all", 5: "end", 7: "select-all",
+        1: "home", 5: "end", 7: "select-all",
         21: "delete-line", 23: "delete-word-backward",
         14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy-code-or-selection",
         6: "find", 20: "replace", 18: "search-regex", 12: "replace-all",
@@ -145,28 +147,41 @@ final class Terminal {
         wtimeout(stdscr, 75)
         if sequence == "[200~" { return .text(readPaste()) }
         if sequence.hasPrefix("[<") {
-            guard let event = Self.mouseEvent(sequence) else {
-                mouseDown = nil
-                return nil
-            }
-            let position = (row: event.row, column: event.column)
-            if event.pressed {
-                mouseDown = position
-                return nil
-            }
-            defer { mouseDown = nil }
-            guard let mouseDown, mouseDown == position else { return nil }
-            return .click(row: position.row, column: position.column)
+            if let delta = Self.wheelDelta(sequence) { return .scroll(delta) }
+            if let drag = Self.dragEvent(sequence) { return .mouse(.drag, row: drag.row, column: drag.column) }
+            guard let event = Self.mouseEvent(sequence) else { return nil }
+            return .mouse(event.pressed ? .press : .release, row: event.row, column: event.column)
         }
         return Self.escapeAction(sequence).map(Key.action)
     }
 
-    static func mouseEvent(_ sequence: String) -> (row: Int, column: Int, pressed: Bool)? {
+    /// Returns -1 for a wheel-up report and 1 for wheel-down in SGR mouse mode.
+    static func wheelDelta(_ sequence: String) -> Int? {
+        guard sequence.hasPrefix("[<"), sequence.last == "M" else { return nil }
+        switch sequence.dropFirst(2).split(separator: ";", omittingEmptySubsequences: false).first {
+        case "64": return -1
+        case "65": return 1
+        default: return nil
+        }
+    }
+
+    private static func sgrMouse(_ sequence: String) -> (button: Int, row: Int, column: Int, pressed: Bool)? {
         guard sequence.hasPrefix("[<"), let end = sequence.last, end == "M" || end == "m" else { return nil }
         let fields = sequence.dropFirst(2).dropLast().split(separator: ";", omittingEmptySubsequences: false)
-        guard fields.count == 3, fields[0] == "0",
+        guard fields.count == 3, let button = Int(fields[0]),
               let column = Int(fields[1]), let row = Int(fields[2]), column > 0, row > 0 else { return nil }
-        return (row - 1, column - 1, end == "M")
+        return (button, row - 1, column - 1, end == "M")
+    }
+
+    static func mouseEvent(_ sequence: String) -> (row: Int, column: Int, pressed: Bool)? {
+        guard let event = sgrMouse(sequence), event.button == 0 else { return nil }
+        return (event.row, event.column, event.pressed)
+    }
+
+    /// Motion with the left button held (SGR button 32).
+    static func dragEvent(_ sequence: String) -> (row: Int, column: Int)? {
+        guard let event = sgrMouse(sequence), event.button == 32, event.pressed else { return nil }
+        return (event.row, event.column)
     }
 
     static func escapeAction(_ sequence: String) -> String? {
