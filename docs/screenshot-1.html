@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { -webkit-font-smoothing: antialiased; }
+
+body {
+  background: #0c0c18;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px;
+}
+
+.window {
+  width: 720px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.08),
+    0 8px 24px rgba(0,0,0,0.5),
+    0 32px 80px rgba(0,0,0,0.65);
+}
+
+.chrome {
+  background: #252538;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  position: relative;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+
+.dots { display: flex; gap: 8px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; }
+.dot.r { background: #ff5f57; }
+.dot.y { background: #febc2e; }
+.dot.g { background: #28c840; }
+
+.wintitle {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: -apple-system, 'SF Pro Text', sans-serif;
+  font-size: 12px;
+  color: #6c7190;
+  letter-spacing: 0.01em;
+}
+
+.term {
+  background: #1e1e2e;
+  font-family: 'SF Mono', 'Menlo', 'Monaco', monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  padding: 8px 0 10px;
+}
+
+.row {
+  display: block;
+  padding: 0 24px 0 52px;
+  white-space: pre;
+  color: #cdd6f4;
+  min-height: 1.6em;
+}
+
+.al { background: #2a2a3e; }
+
+.filename { font-weight: bold; }
+.h1   { color: #89dceb; font-weight: bold; }
+.h2   { color: #89b4fa; font-weight: bold; }
+.mrkr { color: rgba(137,220,235,0.4); }
+.bold { font-weight: bold; }
+.em   { text-decoration: underline; text-underline-offset: 2px; }
+.link { color: #89dceb; text-decoration: underline; text-underline-offset: 2px; }
+.qmrk { color: rgba(137,220,235,0.4); }
+.qt   { color: #585b70; }
+.ic   { color: #f9e2af; font-weight: bold; }
+.foot { color: #45475a; }
+.cur  { background: #cdd6f4; color: #1e1e2e; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="chrome">
+    <div class="dots">
+      <div class="dot r"></div>
+      <div class="dot y"></div>
+      <div class="dot g"></div>
+    </div>
+    <span class="wintitle">quick-reference.md — Slate</span>
+  </div>
+  <div class="term">
+    <span class="row"><span class="filename">quick-reference</span></span>
+    <span class="row"></span>
+    <span class="row"><span class="h1">Quick Reference</span></span>
+    <span class="row"></span>
+    <span class="row">Press <span class="bold">Ctrl+P</span> to open the palette.</span>
+    <span class="row"></span>
+    <span class="row al">Type <span class="mrkr">**</span><span class="bold">bold</span><span class="mrkr">**</span> or <span class="mrkr">_</span><span class="em">italic</span><span class="mrkr">_</span> to format.<span class="cur"> </span></span>
+    <span class="row"></span>
+    <span class="row"><span class="qmrk">│ </span><span class="qt">Notes save automatically as you type.</span></span>
+    <span class="row"></span>
+    <span class="row"><span class="h2">Keyboard Shortcuts</span></span>
+    <span class="row"></span>
+    <span class="row">  <span class="ic">`Ctrl+P`</span>   open the command palette</span>
+    <span class="row">  <span class="ic">`Ctrl+O`</span>   switch to another note</span>
+    <span class="row">  <span class="ic">`Ctrl+N`</span>   create a new note</span>
+    <span class="row">  <span class="ic">`Ctrl+Q`</span>   quit</span>
+    <span class="row"></span>
+    <span class="row"><span class="h2">See Also</span></span>
+    <span class="row"></span>
+    <span class="row">  <span class="link">[[notes/setup]]</span>  ·  <span class="link">[[notes/tips]]</span></span>
+    <span class="row"></span>
+    <span class="row foot">Ctrl+F Find   Ctrl+O Open   Ctrl+P Commands   Ctrl+Q Quit</span>
+  </div>
+</div>
+</body>
+</html>

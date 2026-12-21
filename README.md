@@ -2,6 +2,10 @@
 
 Slate is a Markdown editor for the macOS terminal. It shows highlighted Markdown source on the current line and renders the surrounding lines. Headings use weight and color within the terminal's fixed text size.
 
+<img src="docs/images/screenshot-1.png" width="816" alt="Slate editing a Markdown note">
+
+<img src="docs/images/screenshot-2.png" width="816" alt="Slate with Swift syntax highlighting">
+
 ## Download and install
 
 On macOS 15 or newer, download `slate-macos-universal.zip` from
