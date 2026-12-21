@@ -1,0 +1,25 @@
+class Slate < Formula
+  desc "Markdown editor for the macOS terminal"
+  homepage "https://github.com/MrVersano/slate_cli"
+  url "https://github.com/MrVersano/slate_cli/archive/refs/tags/v@VERSION@.tar.gz"
+  sha256 "@SHA256@"
+  license "MIT"
+
+  depends_on macos: :sequoia
+
+  uses_from_macos "swift" => :build
+
+  def install
+    system "swift", "build", *std_swift_args, "--force-resolved-versions"
+    bin.install ".build/release/slate"
+    libexec.install "scripts/smoke_test.rb"
+    pkgshare.install "LICENSE"
+    Dir[".build/checkouts/*/LICENSE", ".build/checkouts/tree-sitter/lib/src/unicode/LICENSE"].each do |path|
+      (pkgshare/"licenses"/File.dirname(path).delete_prefix(".build/checkouts/")).install path
+    end
+  end
+
+  test do
+    system RbConfig.ruby, libexec/"smoke_test.rb", bin/"slate", version.to_s
+  end
+end

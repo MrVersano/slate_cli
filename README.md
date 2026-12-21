@@ -8,6 +8,41 @@ Slate is a Markdown editor for the macOS terminal. It shows highlighted Markdown
 
 ## Download and install
 
+The recommended installation method is [Homebrew](https://brew.sh) on macOS 15 or newer:
+
+```sh
+brew install MrVersano/tap/slate
+slate --version
+```
+
+Prebuilt Homebrew packages support Apple silicon and Intel Macs. Swift is only required when explicitly building from source.
+
+To update, quit Slate, run the following command, then reopen it:
+
+```sh
+brew update && brew upgrade slate
+```
+
+To uninstall, run `brew uninstall slate`. Your notes and `~/.slate.json` settings remain on disk.
+
+### Switch from a manual installation
+
+If you installed using the commands below, back up the old executable before installing with Homebrew:
+
+```sh
+if [ -f "$HOME/.local/bin/slate" ]; then
+    mv -i "$HOME/.local/bin/slate" "$HOME/.local/bin/slate.manual-backup"
+fi
+brew install MrVersano/tap/slate
+hash -r
+command -v slate
+slate --version
+```
+
+`command -v slate` should show Homebrew's executable, normally `/opt/homebrew/bin/slate` on Apple silicon or `/usr/local/bin/slate` on Intel. If it shows another copy, check your `PATH` and move that older copy aside. The backup can be restored if you switch back to manual installation.
+
+### Manual installation
+
 On macOS 15 or newer, download `slate-macos-universal.zip` from
 [GitHub Releases](https://github.com/MrVersano/slate_cli/releases/latest).
 The executable supports Apple silicon and Intel Macs. Extract the ZIP, then
@@ -38,6 +73,7 @@ With `~/.local/bin` on your `PATH`, run `slate` in an interactive terminal.
 slate notes.md
 slate ~/Documents/notes
 slate --help
+slate --version
 ```
 
 Run `swift run slate notes.md` from the repository root during development. With no path, Slate opens the current folder.
@@ -64,3 +100,11 @@ swift_bin=$(xcrun --find swift)
 testing_macro="$(dirname "$swift_bin")/../lib/swift/host/plugins/testing/libTestingMacros.dylib"
 swift test --disable-xctest -Xswiftc -load-plugin-library -Xswiftc "$testing_macro"
 ```
+
+Release packaging and Homebrew templates live in `scripts/` and `packaging/`. From the repository root, run `python3 -m unittest discover -s Tests/Packaging` for the packaging tests. After building, run `ruby scripts/smoke_test.rb "$(swift build -c release --show-bin-path)/slate"` to verify that the actual editor can open, edit, save, and quit in a pseudo-terminal with isolated settings. These checks require Python 3 and Ruby; both are available on the GitHub macOS runners.
+
+See [Release and Homebrew maintenance](docs/releases.md) for publishing, tap credentials, retrying a package update, and preparation for Homebrew core.
+
+## License
+
+Slate is distributed under the [MIT license](LICENSE). Release ZIPs and Homebrew packages include license notices for the bundled Tree-sitter parsers.

@@ -96,11 +96,24 @@ struct Settings {
 
 @main
 enum SlateCLI {
+    static let version = "0.5.0"
+
+    static func informationalOutput(for arguments: [String]) -> String? {
+        switch arguments.first {
+        case "--version", "-v":
+            return "slate \(version)"
+        case "--help", "-h":
+            return "Usage: slate [path]\n       slate --version\n\nEdit Markdown in your terminal. Path may be a file or folder (default: .)."
+        default:
+            return nil
+        }
+    }
+
     static func main() {
         do {
             var arguments = Array(CommandLine.arguments.dropFirst())
-            if arguments.first == "--help" || arguments.first == "-h" {
-                print("Usage: slate [path]\n\nEdit Markdown in your terminal. Path may be a file or folder (default: .).")
+            if let output = informationalOutput(for: arguments) {
+                print(output)
                 return
             }
             if arguments.first == "--" {
