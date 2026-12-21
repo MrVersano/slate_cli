@@ -25,22 +25,6 @@ brew update && brew upgrade slate
 
 To uninstall, run `brew uninstall slate`. Your notes and `~/.slate.json` settings remain on disk.
 
-### Switch from a manual installation
-
-If you installed using the commands below, back up the old executable before installing with Homebrew:
-
-```sh
-if [ -f "$HOME/.local/bin/slate" ]; then
-    mv -i "$HOME/.local/bin/slate" "$HOME/.local/bin/slate.manual-backup"
-fi
-brew install MrVersano/tap/slate
-hash -r
-command -v slate
-slate --version
-```
-
-`command -v slate` should show Homebrew's executable, normally `/opt/homebrew/bin/slate` on Apple silicon or `/usr/local/bin/slate` on Intel. If it shows another copy, check your `PATH` and move that older copy aside. The backup can be restored if you switch back to manual installation.
-
 ### Manual installation
 
 On macOS 15 or newer, download `slate-macos-universal.zip` from
