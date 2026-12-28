@@ -22,7 +22,8 @@ Dir.mktmpdir("slate-smoke-") do |directory|
       Timeout.timeout(20) do
         output = +""
         output << reader.readpartial(4096) until output.include?("\e[?2004h")
-        writer.write("Homebrew test\x11")
+        # Undo the last character, redo with Command+Shift+Z, then save and quit.
+        writer.write("Homebrew test\x1a\e[122;10u\x11")
         writer.flush
         begin
           loop { reader.readpartial(4096) }
@@ -48,4 +49,4 @@ Dir.mktmpdir("slate-smoke-") do |directory|
   end
   abort "Editor did not save the inserted text" unless File.read(note) == "Homebrew testOriginal note\n"
 end
-puts "Version and edit/save/quit checks passed"
+puts "Version and edit/undo/redo/save/quit checks passed"

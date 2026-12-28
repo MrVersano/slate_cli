@@ -406,6 +406,45 @@ struct SlateTests {
         }
     }
 
+    @Test func testRedoRestoresMultipleEditsAndSaves() throws {
+        try withTemporaryDirectory { directory in
+            let path = directory.appendingPathComponent("notes.md")
+            let doc = try Document(path)
+            doc.replace("one")
+            doc.replace("\ntwo")
+            doc.history(redoing: false)
+            doc.history(redoing: false)
+            #expect(doc.text.isEmpty)
+            doc.history(redoing: true)
+            #expect(String(doc.text) == "one")
+            #expect(doc.cursor == 3)
+            doc.history(redoing: true)
+            #expect(String(doc.text) == "one\ntwo")
+            #expect(doc.cursor == 7)
+            let revision = doc.textRevision
+            doc.history(redoing: true)
+            #expect(doc.textRevision == revision)
+            try doc.save()
+            #expect(try String(contentsOf: path, encoding: .utf8) == "one\ntwo")
+        }
+    }
+
+    @Test func testNewEditAfterUndoClearsRedo() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("one")
+            doc.replace(" two")
+            doc.history(redoing: false)
+            doc.replace(" three")
+            doc.history(redoing: true)
+            #expect(String(doc.text) == "one three")
+            doc.history(redoing: false)
+            #expect(String(doc.text) == "one")
+            doc.history(redoing: true)
+            #expect(String(doc.text) == "one three")
+        }
+    }
+
     @Test func testWordMovementExtendsSelectionAcrossPunctuation() throws {
         try withTemporaryDirectory { directory in
             let doc = try Document(directory.appendingPathComponent("notes.md"))
@@ -505,6 +544,7 @@ struct SlateTests {
         #expect(Terminal.controls[1] == "home")
         #expect(Terminal.controls[5] == "end")
         #expect(Terminal.controls[7] == "select-all")
+        #expect(Terminal.controls[25] == "redo")
     }
 
     @Test(arguments: [
@@ -521,6 +561,11 @@ struct SlateTests {
         ("[99;9u", "copy"), ("[120;9u", "cut"), ("[118;9u", "paste"),
         ("[99;5u", "copy-code-or-selection"), ("[27;5;99~", "copy-code-or-selection"),
         ("[122;9u", "undo"), ("[122;5u", "undo"),
+        ("[122;10u", "redo"), ("[122;6u", "redo"),
+        ("[122:90;10u", "redo"), ("[122:90;6u", "redo"),
+        ("[90;10u", "redo"), ("[90;6u", "redo"),
+        ("[27;6;122~", "redo"), ("[27;6;90~", "redo"),
+        ("[121;5u", "redo"), ("[27;5;121~", "redo"),
         ("[Z", "unindent"), ("[9;2u", "unindent"),
         ("[13;5u", "open-link"), ("[27;5;13~", "open-link"),
     ])

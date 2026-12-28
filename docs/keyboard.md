@@ -33,7 +33,7 @@
 | Command+C / Command+X / Command+V | Copy / cut / paste with the macOS clipboard when forwarded by the terminal |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste with the macOS clipboard. Ctrl+C with no selection inside a fenced code block copies all its code. |
 | Command+Z / Ctrl+Z | Undo (Command+Z requires terminal forwarding) |
-| Ctrl+Y | Redo |
+| Command+Shift+Z / Ctrl+Shift+Z / Ctrl+Y | Redo (shifted shortcuts require terminal forwarding) |
 | Up / Down, Return, Escape | Navigate, choose, or close a picker |
 | Ctrl+R in Find or Find and replace | Toggle regular expressions |
 | Tab in Find and replace | Switch between Find and Replace |
@@ -51,6 +51,8 @@ If your terminal provides custom key mappings, use these sequences for shortcuts
 | --- | --- |
 | Command+C / X / V | Hex `03` / `18` / `16` |
 | Command+Z | Hex `1a` or Esc `[122;9u` |
+| Command+Shift+Z | Hex `19` or Esc `[122;10u` |
+| Ctrl+Shift+Z | Hex `19` or Esc `[122;6u` |
 | Command+O / P | Hex `0f` / `10` |
 | Ctrl+Enter | Esc `[13;5u` |
 | Alt+[ / Alt+] | Esc `[` / Esc `]` |
@@ -73,5 +75,7 @@ keybind = cmd+shift+bracket_right=csi:93;10u
 ```
 
 If Ghostty sends plain Enter for Ctrl+Enter, add `keybind = ctrl+enter=csi:13;5u` to your Ghostty configuration and reload it.
+
+To forward Command+Shift+Z for redo in Ghostty, add `keybind = cmd+shift+z=csi:122;10u` and reload the configuration. Ctrl+Y also works without a custom mapping.
 
 [Ghostty keybindings documentation](https://ghostty.org/docs/config/keybind)
