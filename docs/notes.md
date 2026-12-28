@@ -20,7 +20,7 @@ Type part of a relative path or its filename to fuzzy-search. You can also type 
 | --- | --- |
 | Create | Press Ctrl+N, enter a name, and press Enter to create a blank `.md` file in the root. From the switcher, type the name and press Ctrl+N to create it directly. |
 | Rename | Press Ctrl+P and choose **Rename file**. Enter a new name without the extension and press Enter. The file keeps its folder and extension. |
-| Delete | Press Ctrl+P and choose **Delete file**, then press Enter to move the file to the macOS Trash and return to the switcher. |
+| Delete | In the switcher, select a note and press Ctrl+D, then Enter to move it to the macOS Trash. Or press Ctrl+P and choose **Delete file**, then press Enter to move the file to the macOS Trash and return to the switcher. |
 
 Press Esc to cancel a prompt. Create and rename reject names that would overwrite an existing file.
 

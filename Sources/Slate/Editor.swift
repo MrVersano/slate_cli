@@ -86,6 +86,8 @@ final class Editor {
     private var backHistory: [URL] = []
     private var forwardHistory: [URL] = []
     private var picker: Picker?
+    private var deletionTarget: Document?
+    private var deletionSearch: (query: String, choice: Int)?
     private var searchPanel: SearchPanel?
     private var wikiCompletion: WikiCompletion?
     private var query = ""
@@ -208,6 +210,8 @@ final class Editor {
     private func open(_ picker: Picker) {
         searchPanel = nil
         self.picker = picker
+        deletionTarget = picker == .delete ? document : nil
+        deletionSearch = nil
         query = ""
         status = ""
         if picker == .open {
@@ -323,8 +327,8 @@ final class Editor {
         default:
             if let panel = searchPanel, let document {
                 handleSearch(key, panel: panel, doc: document)
-            } else if let picker {
-                handlePicker(key, picker: picker)
+            } else if picker != nil {
+                handlePicker(key)
             } else if let document {
                 edit(key, doc: document, page: max(1, terminal.height - 5), width: bodyWidth(in: terminal))
                 if folderLaunch {
@@ -499,7 +503,8 @@ final class Editor {
         searchPanel = panel
     }
 
-    private func handlePicker(_ key: Key, picker: Picker) {
+    func handlePicker(_ key: Key) {
+        guard let picker else { return }
         if picker == .delete {
             handleDeleteConfirmation(key)
             return
@@ -520,6 +525,18 @@ final class Editor {
             if !query.isEmpty { query.removeLast() }
             if picker.acceptsName { status = "" }
             updateResults()
+        case .action("delete-note") where picker == .open:
+            guard results.indices.contains(choice) else { return }
+            do {
+                let path = root.appendingPathComponent(results[choice]).resolvingSymlinksInPath()
+                let target = try document.flatMap { $0.path == path ? $0 : nil } ?? Document(path)
+                let search = (query: query, choice: choice)
+                open(.delete)
+                deletionTarget = target
+                deletionSearch = search
+            } catch {
+                status = error.localizedDescription
+            }
         case .action("up"):
             choice = max(0, choice - 1)
         case .action("down"):
@@ -632,21 +649,38 @@ final class Editor {
         if document == nil { open(.open) }
     }
 
+    private func restoreDeletionSearch(_ search: (query: String, choice: Int)) {
+        open(.open)
+        query = search.query
+        updateResults()
+        choice = min(search.choice, max(0, results.count - 1))
+    }
+
     private func handleDeleteConfirmation(_ key: Key) {
         switch key {
         case .action("escape"):
-            picker = nil
-            status = ""
+            if let search = deletionSearch {
+                restoreDeletionSearch(search)
+            } else {
+                picker = nil
+                deletionTarget = nil
+                status = ""
+            }
         case .action("enter"):
+            guard let target = deletionTarget else { return }
             do {
-                if let document {
-                    try document.moveToTrash()
-                    backHistory.removeAll { $0 == document.path }
-                    forwardHistory.removeAll { $0 == document.path }
+                try target.moveToTrash()
+                backHistory.removeAll { $0 == target.path }
+                forwardHistory.removeAll { $0 == target.path }
+                if document === target {
+                    document = nil
+                    goalColumn = nil
                 }
-                document = nil
-                goalColumn = nil
-                open(.open)
+                if let search = deletionSearch {
+                    restoreDeletionSearch(search)
+                } else {
+                    open(.open)
+                }
             } catch {
                 status = error.localizedDescription
             }
@@ -868,6 +902,10 @@ final class Editor {
         }
         let footer = status.isEmpty ? "Ctrl+F Find   Ctrl+O Open   Ctrl+P Commands   Ctrl+Q Quit" : status
         if searchPanel == nil {
+            if picker == .open {
+                terminal.put(terminal.height - 2, left, "Ctrl+N Create note   Ctrl+D Delete",
+                             limit: body, style: slate_dim())
+            }
             terminal.put(terminal.height - 1, left, footer, limit: body, style: slate_dim())
         }
         if let picker { cursor = drawPicker(picker, terminal: terminal) }
@@ -1049,8 +1087,8 @@ final class Editor {
                          style: row == top ? slate_reverse() : 0)
         }
         terminal.put(top, left + 2, picker.rawValue, limit: box - 4, style: slate_reverse() | slate_bold())
-        if picker == .delete, let document {
-            terminal.put(top + 1, left + 2, relativePath(document.path), limit: box - 4)
+        if picker == .delete, let deletionTarget {
+            terminal.put(top + 1, left + 2, relativePath(deletionTarget.path), limit: box - 4)
             terminal.put(top + 2, left + 2, "Enter Move to Trash   Esc Cancel", limit: box - 4, style: slate_dim())
             terminal.put(top + 3, left + 2, status, limit: box - 4, style: slate_dim())
             return nil
@@ -1058,9 +1096,6 @@ final class Editor {
         var visibleQuery = query[...]
         while Terminal.columns(visibleQuery) > box - 7 { visibleQuery.removeFirst() }
         terminal.put(top + 1, left + 2, "› " + visibleQuery, limit: box - 4)
-        if picker == .open {
-            terminal.put(top + 2, left + 2, "Ctrl+N Create note", limit: box - 4, style: slate_dim())
-        }
         let start = max(0, choice - count + 1)
         for (index, result) in results.dropFirst(start).prefix(count).enumerated() {
             let row = top + 3 + index * rowsPerResult

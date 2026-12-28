@@ -96,7 +96,7 @@ struct Settings {
 
 @main
 enum SlateCLI {
-    static let version = "0.5.0"
+    static let version = "0.6.0"
 
     static func informationalOutput(for arguments: [String]) -> String? {
         switch arguments.first {

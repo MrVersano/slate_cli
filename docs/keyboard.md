@@ -5,6 +5,7 @@
 | Ctrl+F | Find in the current note |
 | Ctrl+T | Find and replace in the current note |
 | Ctrl+O | Open the file switcher |
+| Ctrl+D in the file switcher | Delete the selected note after confirmation |
 | Ctrl+Enter | Open the link under the cursor or create a missing wikilink target |
 | Click | Place the cursor; clicking a Markdown link also opens it |
 | Click and drag | Select text |

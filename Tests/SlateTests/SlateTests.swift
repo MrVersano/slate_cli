@@ -291,6 +291,68 @@ struct SlateTests {
         }
     }
 
+    @Test func testSwitcherDeleteRequiresConfirmationAndPreservesOtherNotes() throws {
+        try withTemporaryDirectory { directory in
+            let active = try Document.create(named: "active", in: directory)
+            let name = "delete-\(UUID().uuidString)"
+            let target = try Document.create(named: name, in: directory)
+            let switcher = try Editor(path: directory, settings: Settings())
+            switcher.handlePicker(.text(name))
+            switcher.handlePicker(.action("delete-note"))
+            #expect(FileManager.default.fileExists(atPath: target.path.path))
+            switcher.handlePicker(.action("escape"))
+            #expect(switcher.results == [target.path.lastPathComponent])
+            switcher.handlePicker(.action("delete-note"))
+            switcher.handlePicker(.action("enter"))
+            defer {
+                try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser
+                    .appendingPathComponent(".Trash").appendingPathComponent(target.path.lastPathComponent))
+            }
+            #expect(!FileManager.default.fileExists(atPath: target.path.path))
+            #expect(switcher.results.isEmpty)
+            #expect(FileManager.default.fileExists(atPath: active.path.path))
+        }
+    }
+
+    @Test func testSwitcherDeleteCancelPreservesSelection() throws {
+        try withTemporaryDirectory { directory in
+            _ = try Document.create(named: "first", in: directory)
+            let second = try Document.create(named: "second", in: directory)
+            let editor = try Editor(path: directory, settings: Settings(switcherSort: .alphabetical))
+            editor.handlePicker(.action("down"))
+            editor.handlePicker(.action("delete-note"))
+            editor.handlePicker(.action("escape"))
+            editor.handlePicker(.action("enter"))
+            #expect(editor.document?.path == second.path)
+            #expect(FileManager.default.fileExists(atPath: second.path.path))
+        }
+    }
+
+    @Test func testSwitcherDeleteWithNoMatchesDoesNothing() throws {
+        try withTemporaryDirectory { directory in
+            let editor = try Editor(path: directory, settings: Settings())
+            editor.handlePicker(.text("missing"))
+            editor.handlePicker(.action("delete-note"))
+            editor.handlePicker(.action("enter"))
+            #expect(editor.results.isEmpty)
+            #expect(editor.document == nil)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+        }
+    }
+
+    @Test func testSwitcherDeleteProtectsChangesAfterConfirmationOpens() throws {
+        try withTemporaryDirectory { directory in
+            let target = try Document.create(named: "target", in: directory)
+            let editor = try Editor(path: directory, settings: Settings())
+            editor.handlePicker(.action("delete-note"))
+            try Data("external edit".utf8).write(to: target.path)
+            editor.handlePicker(.action("enter"))
+            #expect(try String(contentsOf: target.path, encoding: .utf8) == "external edit")
+            editor.handlePicker(.action("escape"))
+            #expect(editor.results == ["target.md"])
+        }
+    }
+
     @Test func testMoveToTrashRejectsExternalChanges() throws {
         try withTemporaryDirectory { directory in
             let doc = try Document.create(named: "original", in: directory)
