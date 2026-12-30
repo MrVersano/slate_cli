@@ -301,6 +301,30 @@ final class Document {
         move(newCursor, selecting: newAnchor != nil)
     }
 
+    func typeText(_ value: String) {
+        let range = selection
+        let pairs: [Character: Character] = [
+            "*": "*", "_": "_", "~": "~", "`": "`", "=": "=",
+            "(": ")", ")": "(", "[": "]", "]": "[",
+            "{": "}", "}": "{", "<": ">", ">": "<",
+            "\"": "\"", "'": "'"
+        ]
+        guard !range.isEmpty, let marker = value.first, let partner = pairs[marker],
+              value.allSatisfy({ $0 == marker }) else {
+            replace(value)
+            return
+        }
+        let backwards = cursor == range.lowerBound
+        let closing = ")]}>".contains(marker)
+        let matching = String(repeating: String(partner), count: value.count)
+        let opening = closing ? matching : value
+        let ending = closing ? value : matching
+        replace(opening + String(text[range]) + ending)
+        let inner = (range.lowerBound + opening.count)..<(range.upperBound + opening.count)
+        move(backwards ? inner.upperBound : inner.lowerBound)
+        move(backwards ? inner.lowerBound : inner.upperBound, selecting: true)
+    }
+
     func replace(_ value: String, in span: Range<Int>? = nil) {
         let range = span ?? selection
         let replacement = Array(value)

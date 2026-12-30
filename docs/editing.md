@@ -4,6 +4,8 @@ Slate shows highlighted Markdown source on the current line and renders the surr
 
 ## Format text and lines
 
+With text selected, type `*`, `_`, `~`, backticks, `=`, quotes, or a bracket (`()`, `[]`, `{}`, `<>`) to surround it with matching markers. The text stays selected, so typing `*` twice makes `**text**` and typing `~` twice makes `~~text~~`. Ordinary text and the clipboard paste command replace the selection as usual.
+
 Press Ctrl+P, type part of a command name, and press Enter to apply it. Inline formatting wraps your selection. With no selection, it inserts markers and places the cursor between them. Line formatting prefixes the current line or each selected line. **Numbered list** numbers the affected lines starting at 1.
 
 | Command | Markdown |

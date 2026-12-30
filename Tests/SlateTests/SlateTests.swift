@@ -3,6 +3,56 @@ import Testing
 @testable import Slate
 
 struct SlateTests {
+    @Test(arguments: ["*", "**", "_", "__", "~", "~~", "`", "``", "=", "==", "\"", "'",
+                      "(", ")", "[", "]", "[[", "{", "}", "<", ">"])
+    func testTypingWrapsSelection(marker: String) throws {
+        try withTemporaryDirectory { directory in
+            for backwards in [false, true] {
+                let doc = try Document(directory.appendingPathComponent("notes.md"))
+                doc.replace("before café 👩‍💻 after")
+                let start = 7
+                let end = start + "café 👩‍💻".count
+                doc.move(backwards ? end : start)
+                doc.move(backwards ? start : end, selecting: true)
+                doc.typeText(marker)
+                let pairs = ["(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "<": ">", ">": "<"]
+                let first = String(marker.first!)
+                let partner = String(repeating: pairs[first] ?? first, count: marker.count)
+                let closing = [")", "]", "}", ">"].contains(first)
+                let expected = "before " + (closing ? partner : marker) + "café 👩‍💻" + (closing ? marker : partner) + " after"
+                #expect(String(doc.text) == expected)
+                #expect(String(doc.text[doc.selection]) == "café 👩‍💻")
+                #expect(doc.cursor == (backwards ? start : end) + marker.count)
+                doc.history(redoing: false)
+                #expect(String(doc.text) == "before café 👩‍💻 after")
+                #expect(doc.selection == start..<end)
+                doc.history(redoing: true)
+                #expect(String(doc.text) == expected)
+                #expect(String(doc.text[doc.selection]) == "café 👩‍💻")
+            }
+        }
+    }
+
+    @Test func testTypingRepeatedMarkersAndOrdinaryText() throws {
+        try withTemporaryDirectory { directory in
+            let doc = try Document(directory.appendingPathComponent("notes.md"))
+            doc.replace("text")
+            doc.move(0)
+            doc.move(4, selecting: true)
+            doc.typeText("*")
+            doc.typeText("*")
+            #expect(String(doc.text) == "**text**")
+            doc.typeText("replacement")
+            #expect(String(doc.text) == "**replacement**")
+            doc.typeText("(")
+            #expect(String(doc.text) == "**replacement(**")
+            doc.move(2)
+            doc.move(13, selecting: true)
+            doc.replace("**") // Pasting still replaces the selection.
+            #expect(String(doc.text) == "****(**")
+        }
+    }
+
     @Test func strikethroughOverlaysVisibleGlyphs() {
         let struck = Terminal.renderGlyph("D", width: 1, struck: true)
         #expect(struck == "D\u{0336}")

@@ -806,7 +806,7 @@ final class Editor {
         case .text(let value):
             goalColumn = nil
             let value = Self.clean(value)
-            if !value.isEmpty { doc.replace(value) }
+            if !value.isEmpty { doc.typeText(value) }
         case .action(let name):
             let selecting = name.hasPrefix("select-") && name != "select-all"
             let action = selecting ? String(name.dropFirst(7)) : name
