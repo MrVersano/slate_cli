@@ -105,7 +105,9 @@ final class Editor {
     private var backlinkPaths: [String] = []
     private var backlinkDocument: URL?
     private var backlinkRevision: Int?
-    private var searchableLines: [String: [Substring]] = [:]
+    private var contentSearch = SwitcherContentSearch()
+    private var contentQuery: String?
+    private var contentPreviews: [String: String] = [:]
     private var matchingPreviews: [String: String] = [:]
     private(set) var results: [String] = []
     private var status = ""
@@ -156,10 +158,11 @@ final class Editor {
             let now = ProcessInfo.processInfo.systemUptime
             let saveDue = document?.deadline.map { $0 <= now } ?? false
             let gitNeedsRedraw = updateGit(now: now)
+            let searchNeedsRedraw = pollSwitcherSearch()
             if saveDue, let deadline = document?.deadline, deadline <= now {
                 _ = flush(retry: true)
             }
-            if key == nil, !saveDue, !gitNeedsRedraw { continue }
+            if key == nil, !saveDue, !gitNeedsRedraw, !searchNeedsRedraw { continue }
             draw(terminal)
         }
     }
@@ -227,7 +230,10 @@ final class Editor {
         status = ""
         if picker == .open {
             previews.removeAll()
-            searchableLines.removeAll()
+            contentSearch.start("", files: [], root: root)
+            contentSearch = SwitcherContentSearch()
+            contentQuery = nil
+            contentPreviews.removeAll()
             files = notePaths()
         }
         if picker == .backlinks {
@@ -307,8 +313,23 @@ final class Editor {
         return url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.lastPathComponent
     }
 
+    @discardableResult
+    func pollSwitcherSearch() -> Bool {
+        guard picker == .open, let previews = contentSearch.poll() else { return false }
+        contentPreviews = previews
+        let selected = results.indices.contains(choice) ? results[choice] : nil
+        updateResults()
+        if let selected, let index = results.firstIndex(of: selected) { choice = index }
+        return true
+    }
+
     private func updateResults() {
         matchingPreviews.removeAll(keepingCapacity: true)
+        if picker == .open, contentQuery != query {
+            contentQuery = query
+            contentPreviews.removeAll()
+            contentSearch.start(query, files: files, root: root)
+        }
         if picker?.acceptsName == true || picker == .delete {
             results = []
             choice = 0
@@ -343,20 +364,18 @@ final class Editor {
         if settings.settingsPath != nil { commands.append(Self.editSettings) }
         if folderLaunch { commands.append(gitCommand) }
         let labels = picker == .open ? files : commands
-        results = labels.compactMap { label -> ((Int, Int, Int, String), String)? in
+        results = labels.compactMap { label -> ((Int, Int, Int, Int, String), String)? in
             let folded = SwitcherSearch.fold(label)
             var score = search.fuzzyScore(in: folded)
+            let titleMatch = score != nil
             if picker == .open, !query.isEmpty {
-                if searchableLines[label] == nil {
-                    searchableLines[label] = Document.lines(at: root.appendingPathComponent(label))
-                }
-                if let match = search.firstMatchingLine(in: searchableLines[label] ?? []) {
-                    matchingPreviews[label] = match.preview
-                    if score.map({ match.score < $0 }) ?? true { score = match.score }
+                if let preview = contentPreviews[label] {
+                    matchingPreviews[label] = preview
+                    if score == nil { score = (0, query.count - 1) }
                 }
             }
             guard let score else { return nil }
-            return ((score.kind, score.span, label.count, folded), label)
+            return ((titleMatch ? 0 : 1, score.kind, score.span, label.count, folded), label)
         }.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }.map(\.1)
         choice = 0
     }

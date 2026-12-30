@@ -227,6 +227,45 @@ struct SlateTests {
         }
     }
 
+    @Test func testSwitcherPrioritizesTitleMatchesOverContentMatches() throws {
+        try withTemporaryDirectory { directory in
+            for (name, contents) in [
+                ("a.md", "Release checklist"),
+                ("Release checklist.md", "Unrelated content"),
+                ("Really excellent list.md", "Release checklist"),
+                ("z.md", "release checklist")
+            ] {
+                try Data(contents.utf8).write(to: directory.appendingPathComponent(name))
+            }
+            let editor = try Editor(path: directory, settings: Settings())
+            editor.handlePicker(.text("rel"))
+            #expect(editor.results == ["Release checklist.md", "Really excellent list.md"])
+            let deadline = Date().addingTimeInterval(5)
+            while !editor.pollSwitcherSearch(), Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+            #expect(editor.results == ["Release checklist.md", "Really excellent list.md", "a.md", "z.md"])
+        }
+    }
+
+    @Test func testSwitcherContentSearchDiscardsSupersededQueries() throws {
+        try withTemporaryDirectory { directory in
+            try Data("first\nsecond".utf8).write(to: directory.appendingPathComponent("note.md"))
+            let search = SwitcherContentSearch()
+            search.start("first", files: ["note.md"], root: directory)
+            search.start("missing", files: ["note.md"], root: directory)
+            let deadline = Date().addingTimeInterval(5)
+            var result: [String: String]?
+            repeat {
+                result = search.poll()
+                if result == nil { Thread.sleep(forTimeInterval: 0.001) }
+            } while result == nil && Date() < deadline
+            #expect(result == [:])
+            search.start("", files: [], root: directory)
+            #expect(search.poll() == nil)
+        }
+    }
+
     @Test func testLiteralSearchAndReplacementAcrossUnicodeText() throws {
         let text = Array("👩‍💻 a.b A.B a.b")
         let search = try DocumentSearch("a.b", in: text, regex: false)

@@ -10,11 +10,9 @@ Update an existing Homebrew installation:
 brew update && brew upgrade slate
 ```
 
-This release adds backlinks in folder mode. Press Ctrl+B or choose Backlinks from the command palette to see which notes link to the current note. Search source paths and block text, expand individual mentions with Tab, and press Enter to jump to a mention. The note title shows the number of linking notes.
+The quick switcher now prioritizes note title matches, including fuzzy matches, over matches found only in note contents.
 
-Backlink previews include the entire paragraph or bullet with its nested items. Long lines wrap, and Page Up/Down scrolls longer blocks. Links use the existing wikilink resolution rules, include unsaved content, and ignore code, incomplete links, and ambiguous targets.
-
-Typing Markdown markers, quotes, or brackets around selected text preserves the selection and supports undo and redo.
+Content searches run in the background so typing stays responsive. Title results appear immediately, followed by content matches. Superseded searches are discarded, and the selected note stays selected when results arrive.
 
 Both Apple silicon and Intel Macs running macOS 15 or newer are supported. Homebrew bottles install without compiling Swift.
 
