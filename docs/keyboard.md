@@ -14,6 +14,7 @@
 | Alt+] | Go forward to the next note |
 | Command+Shift+[ / Command+Shift+] | Go back / forward when forwarded by the terminal |
 | Ctrl+N | Create a Markdown note |
+| Ctrl+B | Open backlinks to the current note (folder mode) |
 | Ctrl+P | Open the command palette |
 | Ctrl+Q | Quit |
 | Home / End | Jump to the start or end of the line |

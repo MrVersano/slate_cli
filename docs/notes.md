@@ -32,6 +32,14 @@ When you launch Slate with a **folder**, type `[[` to start a wikilink. Type par
 
 Place the cursor inside a completed wikilink and press Ctrl+Enter to open it in Slate. Use a path relative to the launch folder and include the extension if the name is ambiguous. Following a link to a missing note creates a blank file, with `.md` as the default extension. For a target in a subfolder, that folder must already exist. Wikilink brackets are visible while the cursor is inside the link.
 
+## Backlinks
+
+In folder mode, press Ctrl+B or choose **Backlinks** from Ctrl+P to see notes linking to the current note. The title’s `↩` count shows the number of linking notes, including the current note if it links to itself.
+
+Results show the source path and mention count. The selected result previews the entire paragraph, or a bullet with all its nested items, preserving indentation and highlighting the link. Long lines wrap; Page Up/Down scrolls long blocks. Type to search source names or full block text. Use Up/Down to select, Tab to expand or collapse a note’s individual mentions, and Enter to jump to the selected mention. Esc closes the picker. Use note history to return.
+
+Backlinks use the same resolution rules as wikilinks. Incomplete links, escaped links, code, ambiguous targets, and unlinked prose do not count. Opening the picker refreshes links from disk and includes the open note’s unsaved content. The title count refreshes when changing notes or editing; reopen the picker to pick up external file changes.
+
 ## Revisit notes
 
 Alt+[ and Alt+] move back and forward through notes visited in the current session. Command+Shift+[ and Command+Shift+] also work with [terminal forwarding](keyboard.md#terminal-key-mappings). In the command palette, choose **Go back to previous note** or **Go forward to next note**. After going back, opening a different note or creating a note clears forward history.

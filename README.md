@@ -91,6 +91,8 @@ swift test --disable-xctest -Xswiftc -load-plugin-library -Xswiftc "$testing_mac
 
 Release packaging and Homebrew templates live in `scripts/` and `packaging/`. From the repository root, run `python3 -m unittest discover -s Tests/Packaging` for the packaging tests. After building, run `ruby scripts/smoke_test.rb "$(swift build -c release --show-bin-path)/slate"` to verify that the actual editor can open, edit, save, and quit in a pseudo-terminal with isolated settings. These checks require Python 3 and Ruby; both are available on the GitHub macOS runners.
 
+Run `ruby scripts/backlinks_smoke_test.rb .build/debug/slate` after a debug build to check backlink counts, picker expansion, and navigation in an isolated terminal.
+
 See [Release and Homebrew maintenance](docs/releases.md) for publishing, tap credentials, retrying a package update, and preparation for Homebrew core.
 
 ## License

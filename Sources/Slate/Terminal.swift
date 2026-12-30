@@ -108,7 +108,7 @@ final class Terminal {
         1: "home", 5: "end", 7: "select-all",
         21: "delete-line", 23: "delete-word-backward",
         4: "delete-note", 14: "new", 15: "open", 16: "palette", 17: "quit", 3: "copy-code-or-selection",
-        6: "find", 20: "replace", 18: "search-regex", 12: "replace-all",
+        2: "backlinks", 6: "find", 20: "replace", 18: "search-regex", 12: "replace-all",
         24: "cut", 22: "paste", 26: "undo", 25: "redo",
     ]
 
@@ -201,6 +201,7 @@ final class Terminal {
         case "[", "[91;3u", "[27;3;91~", "[91;10u", "[91:123;10u": return "note-back"
         case "]", "[93;3u", "[27;3;93~", "[93;10u", "[93:125;10u": return "note-forward"
         case "[Z", "[9;2u": return "unindent"
+        case "[98;5u", "[27;5;98~": return "backlinks"
         case "[13;5u", "[27;5;13~": return "open-link"
         case "\u{8}", "\u{7f}", "[127;3u": return "delete-word-backward"
         case "[127;9u": return "delete-line"

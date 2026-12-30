@@ -32,6 +32,7 @@ jobs:
           archs="$(xcrun lipo -archs "$bin_dir/slate" | tr ' ' '\n' | sort | xargs)"
           test "$archs" = "arm64 x86_64"
           ruby scripts/smoke_test.rb "$bin_dir/slate" "${GITHUB_REF_NAME#v}"
+          ruby scripts/backlinks_smoke_test.rb "$bin_dir/slate"
           python3 scripts/package_release.py "$bin_dir/slate" "$GITHUB_REF_NAME" dist/slate-macos-universal.zip
           curl --fail --location --retry 3 "https://github.com/MrVersano/slate_cli/archive/refs/tags/$GITHUB_REF_NAME.tar.gz" -o dist/slate-source.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

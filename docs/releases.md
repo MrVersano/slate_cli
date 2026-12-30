@@ -6,7 +6,7 @@ The public tap is [MrVersano/homebrew-tap](https://github.com/MrVersano/homebrew
 
 From the repository root:
 
-1. Check the latest GitHub release. Increment its minor version and reset the patch version to zero, as specified in `AGENTS.md`.
+1. Check the latest GitHub release. Increment the patch version for small features and fixes, or the minor version for larger features, as specified in `AGENTS.md`.
 2. Update `SlateCLI.version` in `Sources/Slate/CLI.swift` to match the new version. Update `packaging/release-notes.md` for the changes being shipped.
 3. Run `swift test --disable-xctest`, `python3 -m unittest discover -s Tests/Packaging`, and `swift build -c release`. Run `ruby scripts/smoke_test.rb "$(swift build -c release --show-bin-path)/slate" VERSION` with the numeric version.
 4. Install locally using the README's source installation command and verify `command -v slate` and `slate --version`.
@@ -30,7 +30,7 @@ gh workflow run homebrew.yml --repo MrVersano/slate_cli -f tag=vVERSION
 
 This downloads the already-published formula instead of rebuilding or replacing artifacts. Updating the same version twice is harmless, and retrying an older version cannot downgrade a newer formula. Tap updates are serialized. A failed tap job marks the release workflow as failed and is visible in GitHub Actions.
 
-If a pre-publication build fails, fix the issue and create a fresh release commit and tag; do not retarget an existing tag. A new release after a published release follows the next-minor rule in `AGENTS.md`.
+If a pre-publication build fails, fix the issue and create a fresh release commit and tag; do not retarget an existing tag. Choose the next version according to the size of the changes, as specified in `AGENTS.md`.
 
 ## Homebrew core preparation
 

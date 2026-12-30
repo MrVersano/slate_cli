@@ -60,6 +60,7 @@ final class Editor {
     private enum Picker: String {
         case open = "Open Markdown"
         case commands = "Command palette"
+        case backlinks = "Backlinks"
         case new = "New note"
         case rename = "Rename file"
         case delete = "Delete file"
@@ -97,6 +98,13 @@ final class Editor {
     private var choice = 0
     private var files: [String] = []
     private var previews: [String: String] = [:]
+    private(set) var backlinks: [Backlink] = []
+    private var expandedBacklinks: Set<String> = []
+    private var backlinkScroll = 0
+    private var diskBacklinks: [Backlink] = []
+    private var backlinkPaths: [String] = []
+    private var backlinkDocument: URL?
+    private var backlinkRevision: Int?
     private var searchableLines: [String: [Substring]] = [:]
     private var matchingPreviews: [String: String] = [:]
     private(set) var results: [String] = []
@@ -222,7 +230,40 @@ final class Editor {
             searchableLines.removeAll()
             files = notePaths()
         }
+        if picker == .backlinks {
+            refreshBacklinks()
+            expandedBacklinks.removeAll()
+            backlinkScroll = 0
+        }
         updateResults()
+    }
+
+    func openBacklinks() {
+        guard folderLaunch, document != nil else { return }
+        open(.backlinks)
+    }
+
+    private func refreshBacklinks() {
+        backlinkPaths = notePaths()
+        let contents = Dictionary(uniqueKeysWithValues: backlinkPaths.compactMap { path in
+            (try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)).map { (path, $0) }
+        })
+        if let document {
+            let path = relativePath(document.path)
+            if !backlinkPaths.contains(path) { backlinkPaths.append(path) }
+            diskBacklinks = Backlink.find(to: path, paths: backlinkPaths, contents: contents.filter { $0.key != path })
+        }
+        updateBacklinks()
+    }
+
+    private func updateBacklinks() {
+        guard let document else { return }
+        let path = relativePath(document.path)
+        if !backlinkPaths.contains(path) { backlinkPaths.append(path) }
+        backlinks = diskBacklinks + Backlink.find(to: path, paths: backlinkPaths, contents: [path: String(document.text)])
+        backlinks.sort { ($0.path, $0.offset) < ($1.path, $1.offset) }
+        backlinkDocument = document.path
+        backlinkRevision = document.textRevision
     }
 
     private func notePaths() -> [String] {
@@ -278,6 +319,19 @@ final class Editor {
             choice = 0
             return
         }
+        if picker == .backlinks {
+            let search = SwitcherSearch(query)
+            var seen: Set<String> = []
+            results = backlinks.indices.filter { index in
+                let link = backlinks[index]
+                let matches = search.fuzzyScore(in: SwitcherSearch.fold(link.path)) != nil ||
+                    (!query.isEmpty && link.snippet.range(of: query, options: .caseInsensitive) != nil)
+                guard matches else { return false }
+                return expandedBacklinks.contains(link.path) || seen.insert(link.path).inserted
+            }.map(String.init)
+            choice = 0
+            return
+        }
         let search = SwitcherSearch(query)
         var commands: [String] = []
         if document != nil {
@@ -285,6 +339,7 @@ final class Editor {
                 [Picker.rename.rawValue, Picker.delete.rawValue, "Find", "Find and replace",
                  Self.toggleWordWrap, Self.goBack, Self.goForward]
         }
+        if folderLaunch, document != nil { commands.append(Picker.backlinks.rawValue) }
         if settings.settingsPath != nil { commands.append(Self.editSettings) }
         if folderLaunch { commands.append(gitCommand) }
         let labels = picker == .open ? files : commands
@@ -315,6 +370,7 @@ final class Editor {
         case .scroll(let delta):
             guard picker == nil, searchPanel == nil, document != nil else { return }
             pendingScroll += delta * Self.wheelLines
+        case .action("backlinks"): openBacklinks()
         case .action("open"): open(.open)
         case .action("note-back"): navigateNotes(forward: false)
         case .action("note-forward"): navigateNotes(forward: true)
@@ -554,6 +610,13 @@ final class Editor {
             handleDeleteConfirmation(key)
             return
         }
+        if picker == .backlinks {
+            switch key {
+            case .action("page-up"): backlinkScroll = max(0, backlinkScroll - 5); return
+            case .action("page-down"): backlinkScroll += 5; return
+            default: backlinkScroll = 0
+            }
+        }
         switch key {
         case .action("escape"):
             if document != nil {
@@ -582,6 +645,13 @@ final class Editor {
             } catch {
                 status = error.localizedDescription
             }
+        case .action("tab") where picker == .backlinks:
+            guard results.indices.contains(choice), let index = Int(results[choice]) else { return }
+            let path = backlinks[index].path
+            let selected = results[choice]
+            if !expandedBacklinks.insert(path).inserted { expandedBacklinks.remove(path) }
+            updateResults()
+            choice = results.firstIndex(of: selected) ?? 0
         case .action("up"):
             choice = max(0, choice - 1)
         case .action("down"):
@@ -608,8 +678,20 @@ final class Editor {
             }
             guard results.indices.contains(choice) else { return }
             let label = results[choice]
+            if picker == .backlinks, let index = Int(label) {
+                let link = backlinks[index]
+                let path = root.appendingPathComponent(link.path).resolvingSymlinksInPath()
+                if document?.path != path { openNote(at: path) }
+                guard document?.path == path else { return }
+                document?.move(link.offset)
+                self.picker = nil
+                return
+            }
             if picker == .open {
                 openNote(at: root.appendingPathComponent(label))
+                return
+            } else if label == Picker.backlinks.rawValue {
+                openBacklinks()
                 return
             } else if label == Self.editSettings {
                 if let path = settings.settingsPath {
@@ -943,7 +1025,13 @@ final class Editor {
         let left = (terminal.width - body) / 2
         var cursor: (Int, Int)?
         if let doc = document {
-            let title = Self.noteDisplayPath(relativePath(doc.path)) + (doc.deadline == nil ? "" : "  •")
+            if folderLaunch {
+                if backlinkDocument != doc.path { refreshBacklinks() }
+                else if backlinkRevision != doc.textRevision { updateBacklinks() }
+            }
+            let backlinkCount = Set(backlinks.map(\.path)).count
+            let indicator = folderLaunch && backlinkCount > 0 ? "  ↩ \(backlinkCount)" : ""
+            let title = Self.noteDisplayPath(relativePath(doc.path)) + (doc.deadline == nil ? "" : "  •") + indicator
             terminal.put(0, left, title, limit: body, style: slate_bold())
             cursor = drawDocument(doc, terminal: terminal, left: left, width: body, height: max(1, terminal.height - (searchPanel == nil ? 4 : 7)))
         }
@@ -1156,7 +1244,62 @@ final class Editor {
         return cursor
     }
 
+    private func drawBacklinks(_ terminal: Terminal) -> (Int, Int)? {
+        guard terminal.height >= 8, terminal.width >= 12 else { return nil }
+        let box = min(78, terminal.width - 2)
+        let left = (terminal.width - box) / 2
+        let top = 1
+        let bottom = terminal.height - 2
+        let width = box - 4
+        for row in top...bottom {
+            terminal.put(row, left, String(repeating: " ", count: box), limit: box,
+                         style: row == top ? slate_reverse() : 0)
+        }
+        let name = document.map { Self.noteDisplayPath(relativePath($0.path)) } ?? ""
+        terminal.put(top, left + 2, "Backlinks to \(name) · \(Set(backlinks.map(\.path)).count) notes",
+                     limit: width, style: slate_reverse() | slate_bold())
+        var visibleQuery = query[...]
+        while Terminal.columns(visibleQuery) > width - 2 { visibleQuery.removeFirst() }
+        terminal.put(top + 1, left + 2, "› " + visibleQuery, limit: width)
+        if results.isEmpty {
+            terminal.put(top + 3, left + 2, backlinks.isEmpty ? "No notes link here yet. Use [[\(name)]]." : "No matching backlinks",
+                         limit: width, style: slate_dim())
+        } else {
+            let count = min(5, max(1, (bottom - top - 5) / 3))
+            let start = max(0, choice - count + 1)
+            for (index, result) in results.dropFirst(start).prefix(count).enumerated() {
+                guard let backlinkIndex = Int(result) else { continue }
+                let link = backlinks[backlinkIndex]
+                let mentions = backlinks.filter { $0.path == link.path }.count
+                let label = expandedBacklinks.contains(link.path) ? "\(link.path):\(link.line)" : "\(link.path)  (\(mentions) links)"
+                let style: Int32 = start + index == choice ? slate_reverse() : 0
+                terminal.put(top + 3 + index, left + 2, label, limit: width, style: style | slate_bold())
+            }
+            let previewTop = top + 4 + min(count, results.count)
+            let height = max(0, bottom - previewTop - 1)
+            if results.indices.contains(choice), let index = Int(results[choice]), height > 0 {
+                let link = backlinks[index]
+                let lines = link.previewLines(width: width)
+                backlinkScroll = min(backlinkScroll, max(0, lines.count - height))
+                terminal.put(previewTop - 1, left + 2,
+                             "Line \(link.line) · Block preview \(backlinkScroll + 1)–\(min(lines.count, backlinkScroll + height))/\(lines.count)",
+                             limit: width, style: slate_dim())
+                for (row, line) in lines.dropFirst(backlinkScroll).prefix(height).enumerated() {
+                    terminal.put(previewTop + row, left + 2, line, limit: width, style: slate_dim())
+                    if let range = line.range(of: link.phrase) {
+                        let column = Terminal.columns(line[..<range.lowerBound])
+                        terminal.put(previewTop + row, left + 2 + column, link.phrase,
+                                     limit: width - column, style: slate_bold())
+                    }
+                }
+            }
+        }
+        terminal.put(bottom, left + 2, "Enter Open   Tab Expand   PgUp/PgDn Preview   Esc Close", limit: width, style: slate_dim())
+        return (top + 1, left + 4 + Terminal.columns(visibleQuery))
+    }
+
     private func drawPicker(_ picker: Picker, terminal: Terminal) -> (Int, Int)? {
+        if picker == .backlinks { return drawBacklinks(terminal) }
         guard terminal.height >= 5, terminal.width >= 10 else { return nil }
         let box = min(62, terminal.width - 2)
         let left = (terminal.width - box) / 2
@@ -1198,6 +1341,7 @@ final class Editor {
             let hint = switch picker {
             case .new: "Enter Create   Esc Cancel"
             case .rename: "Enter Rename   Esc Cancel"
+            case .backlinks: backlinks.isEmpty ? "No notes link here yet. Use [[note name]]." : "No matching backlinks"
             default: "No matching files or commands"
             }
             terminal.put(row, left + 2, status.isEmpty ? hint : status,
