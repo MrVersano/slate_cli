@@ -12,6 +12,17 @@ enum Key {
 }
 
 final class Terminal {
+    let supportsImages = KittyImagePlacement.supported(environment: ProcessInfo.processInfo.environment)
+    var images: [KittyImagePlacement] = []
+    private var displayedImages: [KittyImagePlacement] = []
+    private let firstImageID = 7_300_000
+    private var imageScreenSize = (rows: 0, columns: 0)
+
+    private func deleteImages() {
+        for index in displayedImages.indices { fputs(KittyImagePlacement.delete(id: firstImageID + index), stdout) }
+        displayedImages = []
+    }
+
     var height: Int { Int(slate_rows()) }
     var width: Int { Int(slate_cols()) }
     private(set) var styles: [Markdown.Style: Int32] = [
@@ -60,6 +71,7 @@ final class Terminal {
 
 
     deinit {
+        deleteImages()
         fputs("\u{1b}[?1002l\u{1b}[?1006l\u{1b}[?2004l", stdout)
         fflush(stdout)
         endwin()
@@ -275,7 +287,7 @@ final class Terminal {
         waddstr(stdscr, display)
     }
 
-    func clear() { werase(stdscr) }
+    func clear() { images.removeAll(keepingCapacity: true); werase(stdscr) }
 
     func present(cursor: (row: Int, column: Int)?) {
         if let cursor, cursor.row < height, cursor.column < width {
@@ -284,6 +296,16 @@ final class Terminal {
         } else {
             curs_set(0)
         }
+        let changed = images != displayedImages || imageScreenSize.rows != height || imageScreenSize.columns != width
+        imageScreenSize = (height, width)
+        if changed { deleteImages() }
         wrefresh(stdscr)
+        if changed, supportsImages {
+            fputs("\u{1b}7", stdout)
+            for (index, image) in images.enumerated() { fputs(image.sequence(id: firstImageID + index), stdout) }
+            fputs("\u{1b}8", stdout)
+            displayedImages = images
+        }
+        fflush(stdout)
     }
 }

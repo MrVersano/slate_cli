@@ -35,3 +35,15 @@ Place the cursor inside a completed wikilink and press Ctrl+Enter to open it in 
 ## Revisit notes
 
 Alt+[ and Alt+] move back and forward through notes visited in the current session. Command+Shift+[ and Command+Shift+] also work with [terminal forwarding](keyboard.md#terminal-key-mappings). In the command palette, choose **Go back to previous note** or **Go forward to next note**. After going back, opening a different note or creating a note clears forward history.
+
+Type `@` to browse local files, starting in your home directory. Keep typing an absolute path (`@/Users/…`), a home path (`@~/…`), or a path relative to the current note (`@./…`). Suggestions update as you type; use Up/Down to select and Tab or Enter to accept. Selecting a directory continues browsing, and selecting a file inserts a Markdown link with an absolute `file://` URL. Escape dismisses suggestions. Paths with spaces are supported.
+
+Click the resulting link or place the cursor inside it and press Ctrl+Enter to open the file in its default macOS app. Local file links work in both folder and single-file mode. The linked file must be available at the stored path on the machine opening the note.
+
+You can also copy files or folders in Finder and press Ctrl+V in Slate to insert full Markdown file links. Copying several items inserts one link per line. Ordinary text still pastes as text. The links point to the original files; pasting does not copy them into the note folder.
+
+### Image previews
+
+In Ghostty and Kitty, Slate displays local Markdown images on their own line (`![description](path)`) with a preview below the link. Selecting an image with `@` or pasting an image file copied in Finder inserts this image syntax. Add a newline after an inserted image to put following text below its preview. Relative image paths resolve from the note’s directory; absolute `file://` URLs also work. Click the preview or link, or press Ctrl+Enter inside the link, to open the original in its default app.
+
+Previews fill the configured note width and preserve the image’s proportions, scrolling with the note. The filename and Markdown link text are hidden until the keyboard cursor is on the image line. Slate uses macOS image decoding for PNG, JPEG, GIF, WebP, HEIC, TIFF, and BMP; animated images show their first frame. Files larger than 20 MB, missing or unsupported images, remote URLs, images within prose, and images in code blocks retain their link display. Other terminals and tmux sessions also show links without previews.

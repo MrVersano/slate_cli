@@ -10,11 +10,9 @@ Update an existing Homebrew installation:
 brew update && brew upgrade slate
 ```
 
-This release adds note deletion directly from the quick switcher. Select a note and press Ctrl+D, then Enter to move it to macOS Trash. Press Esc to cancel and keep your search and selection. Create and delete shortcut hints now appear at the bottom alongside the other shortcuts.
+This release adds local file links. Type `@` to browse paths anywhere on your Mac, or copy files and folders in Finder and paste them with Ctrl+V. Click a link or press Ctrl+Enter to open it in its default macOS app.
 
-Redo now supports Command+Shift+Z and Ctrl+Shift+Z when forwarded by the terminal, alongside Ctrl+Y. See the keyboard guide for Ghostty mappings. Automated tests cover redo history and the terminal editing flow.
-
-This patch release also includes the changes from v0.6.0, whose publication was blocked by GitHub-hosted runner capacity before any build steps ran.
+Ghostty and Kitty now display previews for local Markdown images on their own line. Image selection and Finder paste insert image Markdown automatically. Previews fill the note width and scroll with the document; link text is hidden until the keyboard cursor is on the image line. Other terminals retain the normal link display.
 
 Both Apple silicon and Intel Macs running macOS 15 or newer are supported. Homebrew bottles install without compiling Swift.
 

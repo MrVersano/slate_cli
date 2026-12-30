@@ -31,7 +31,7 @@
 | Home / Ctrl+A / Ctrl+E | Jump to the start or end of the line |
 | Ctrl+G | Select all text in the note |
 | Command+C / Command+X / Command+V | Copy / cut / paste with the macOS clipboard when forwarded by the terminal |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste with the macOS clipboard. Ctrl+C with no selection inside a fenced code block copies all its code. |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste with the macOS clipboard; pasting Finder files inserts file links. Ctrl+C with no selection inside a fenced code block copies all its code. |
 | Command+Z / Ctrl+Z | Undo (Command+Z requires terminal forwarding) |
 | Command+Shift+Z / Ctrl+Shift+Z / Ctrl+Y | Redo (shifted shortcuts require terminal forwarding) |
 | Up / Down, Return, Escape | Navigate, choose, or close a picker |

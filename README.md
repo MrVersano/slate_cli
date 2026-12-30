@@ -64,6 +64,10 @@ Run `swift run slate notes.md` from the repository root during development. With
 
 Press Ctrl+O to switch notes, Ctrl+N to create a note, Ctrl+P to open the command palette, and Ctrl+Q to quit. Slate saves edits automatically.
 
+## Tests
+
+Run `swift test` from the repository root, or `swift test --filter InlineImageTests` for image decoding and protocol tests. After a debug build, run `ruby scripts/smoke_test.rb .build/debug/slate` for terminal editing checks and `ruby scripts/image_smoke_test.rb .build/debug/slate` for image transfer and cleanup checks. The image smoke test uses an isolated PTY and does not require Ghostty to be open.
+
 ## User guide
 
 - [Notes and navigation](docs/notes.md) covers file search, creating and managing notes, history, and links.

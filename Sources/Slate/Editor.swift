@@ -90,6 +90,9 @@ final class Editor {
     private var deletionSearch: (query: String, choice: Int)?
     private var searchPanel: SearchPanel?
     private var wikiCompletion: WikiCompletion?
+    private var fileCompletion: WikiCompletion?
+    private let imageCache = InlineImageCache()
+    private var renderImages = false
     private var query = ""
     private var choice = 0
     private var files: [String] = []
@@ -304,7 +307,7 @@ final class Editor {
     }
 
     private func handle(_ key: Key, terminal: Terminal) {
-        if picker == nil, searchPanel == nil, let document, handleWikiCompletion(key, doc: document) { return }
+        if picker == nil, searchPanel == nil, let document, (handleFileCompletion(key, doc: document) || handleWikiCompletion(key, doc: document)) { return }
         switch key {
         case .mouse(let phase, let row, let column):
             guard picker == nil, searchPanel == nil, let document else { return }
@@ -331,6 +334,11 @@ final class Editor {
                 handlePicker(key)
             } else if let document {
                 edit(key, doc: document, page: max(1, terminal.height - 5), width: bodyWidth(in: terminal))
+                switch key {
+                case .text, .action("backspace"), .action("delete"):
+                    updateFileCompletion(in: document)
+                default: break
+                }
                 if folderLaunch {
                     switch key {
                     case .text, .action("backspace"), .action("delete"):
@@ -367,6 +375,43 @@ final class Editor {
         guard let hit = visibleRows[row] else { return nil }
         let visual = hit.line.visual
         return hit.layoutStart + visual.offset(at: column - hit.left + hit.scroll, includingEnd: hit.line.lastPart)
+    }
+
+    private func updateFileCompletion(in doc: Document) {
+        guard let link = FileLink.atCursor(in: doc) else {
+            fileCompletion = nil
+            return
+        }
+        fileCompletion = WikiCompletion(targets: [], matches: link.matches(relativeTo: doc.path))
+    }
+
+    private func handleFileCompletion(_ key: Key, doc: Document) -> Bool {
+        guard var completion = fileCompletion else { return false }
+        switch key {
+        case .action("up"), .action("down"):
+            guard !completion.matches.isEmpty else { fileCompletion = nil; return false }
+            let step = if case .action("up") = key { -1 } else { 1 }
+            completion.choice = max(0, min(completion.matches.count - 1, completion.choice + step))
+            fileCompletion = completion
+            return true
+        case .action("enter"), .action("tab"):
+            fileCompletion = nil
+            guard completion.matches.indices.contains(completion.choice),
+                  let link = FileLink.atCursor(in: doc) else { return false }
+            let path = completion.matches[completion.choice]
+            doc.replace(path.hasSuffix("/") ? "@" + path : FileLink.markdown(for: path), in: link.range)
+            if path.hasSuffix("/") { updateFileCompletion(in: doc) }
+            goalColumn = nil
+            return true
+        case .action("escape"):
+            fileCompletion = nil
+            return true
+        case .text, .action("backspace"), .action("delete"):
+            return false
+        default:
+            fileCompletion = nil
+            return false
+        }
     }
 
     private func handleWikiCompletion(_ key: Key, doc: Document) -> Bool {
@@ -736,6 +781,7 @@ final class Editor {
 
     private func showNote(_ note: Document) {
         wikiCompletion = nil
+        fileCompletion = nil
         document = note
         goalColumn = nil
         picker = nil
@@ -818,7 +864,7 @@ final class Editor {
                 status = ""
                 if action == "cut" { doc.replace("") }
             case "paste":
-                let value = Self.clean(NSPasteboard.general.string(forType: .string) ?? "")
+                let value = Self.clean(FileLink.clipboardText(from: .general))
                 if !value.isEmpty { doc.replace(value) }
             default:
                 break
@@ -836,7 +882,7 @@ final class Editor {
         }
         let step = (action.hasPrefix("page-") ? page : 1) * (action.hasSuffix("up") ? -1 : 1)
         if settings.wordWrap {
-            let display = displayLines(layout, doc: doc, width: width, from: max(0, row - abs(step)), through: row + abs(step))
+            let display = displayLines(layout, doc: doc, width: width, from: max(0, row - abs(step)), through: row + abs(step)).filter { $0.image == nil }
             let active = display.lastIndex { $0.line == row && $0.start <= doc.cursor }!
             let goal = goalColumn ?? min(width - 1, display[active].visual.column(at: doc.cursor - start))
             goalColumn = goal
@@ -890,6 +936,7 @@ final class Editor {
             terminal.present(cursor: nil)
             return
         }
+        renderImages = terminal.supportsImages
         visibleLinks.removeAll(keepingCapacity: true)
         visibleRows.removeAll(keepingCapacity: true)
         let body = bodyWidth(in: terminal)
@@ -910,9 +957,13 @@ final class Editor {
         }
         if let picker { cursor = drawPicker(picker, terminal: terminal) }
         if let searchPanel { cursor = drawSearch(searchPanel, terminal: terminal) }
+        if let fileCompletion, !fileCompletion.matches.isEmpty, let cursor {
+            drawWikiCompletion(fileCompletion, terminal: terminal, cursor: cursor)
+        }
         if let wikiCompletion, !wikiCompletion.matches.isEmpty, let cursor {
             drawWikiCompletion(wikiCompletion, terminal: terminal, cursor: cursor)
         }
+        if picker != nil || searchPanel != nil || fileCompletion != nil || wikiCompletion != nil { terminal.images = [] }
         terminal.present(cursor: cursor)
     }
 
@@ -933,6 +984,8 @@ final class Editor {
     }
 
     private struct DisplayLine {
+        var image: InlineImage? = nil
+        var imageRow = 0
         let line: Int
         let part: Int
         let start: Int
@@ -962,7 +1015,11 @@ final class Editor {
             let start = layout.starts[index]
             let end = start + layout.lines[index].count
             let source = index == active || (!selection.isEmpty && selection.lowerBound <= end && selection.upperBound > start)
-            let parts = fenceLine && !source ? [] : codeBlocks.segments(at: index)
+            let image: InlineImage? = renderImages && code == .markdown
+                ? InlineImage.destination(in: line).flatMap { doc.linkURL(for: $0) }.flatMap { imageCache.image(at: $0) }
+                : nil
+            let parts = image != nil && index != active ? [Markdown.Segment(line, .text, hidden: true)]
+                : fenceLine && !source ? [] : codeBlocks.segments(at: index)
                 ?? Markdown.segments(line, source: source, code: code != .markdown, showWikiLinks: folderLaunch,
                                      cursor: index == active ? doc.cursor - start : nil)
             let indent = settings.wordWrap ? Markdown.continuationIndent(line, code: code != .markdown) : 0
@@ -974,6 +1031,14 @@ final class Editor {
                 display.append(DisplayLine(line: index, part: part, start: start + visual.start, lastPart: lastPart,
                                            newline: newline,
                                            source: source, continuationIndent: indent, visual: visual))
+            }
+            if let image {
+                let cells = image.cells(maxColumns: width)
+                for imageRow in 0..<cells.rows {
+                    display.append(DisplayLine(image: image, imageRow: imageRow, line: index, part: rows.count + imageRow,
+                                               start: end, lastPart: true, newline: nil, source: false, continuationIndent: 0,
+                                               visual: VisualLine(start: line.count, indent: 0, glyphs: [])))
+                }
             }
         }
         return display
@@ -988,7 +1053,7 @@ final class Editor {
         let display = displayLines(layout, doc: doc, width: width, from: max(0, min(activeLine, doc.top) - reach),
                                    through: max(activeLine, doc.top) + height + reach)
         guard !display.isEmpty,
-              let active = display.lastIndex(where: { $0.line == activeLine && $0.start <= doc.cursor }) else { return }
+              let active = display.lastIndex(where: { $0.image == nil && $0.line == activeLine && $0.start <= doc.cursor }) else { return }
         let current = display.lastIndex {
             $0.line < doc.top || ($0.line == doc.top && $0.part <= doc.topPart)
         } ?? 0
@@ -1007,7 +1072,7 @@ final class Editor {
         let activeLine = layout.row(at: doc.cursor)
         let firstLine = max(0, activeLine - height + 1)
         let display = displayLines(layout, doc: doc, width: width, from: firstLine, through: activeLine + height)
-        let active = display.lastIndex { $0.line == activeLine && $0.start <= doc.cursor }!
+        let active = display.lastIndex { $0.image == nil && $0.line == activeLine && $0.start <= doc.cursor }!
         let column = display[active].visual.column(at: doc.cursor - layout.starts[activeLine])
         let previousTop = display.lastIndex {
             $0.line < doc.top || ($0.line == doc.top && $0.part <= doc.topPart)
@@ -1019,6 +1084,24 @@ final class Editor {
         let selection = doc.selection
         for (index, line) in display.dropFirst(top).prefix(height).enumerated() {
             let row = index + 2
+            if let image = line.image {
+                let cells = image.cells(maxColumns: width)
+                if line.imageRow == 0 || index == 0 {
+                    let visibleRows = min(cells.rows - line.imageRow, height - index)
+                    let cropY = image.height * line.imageRow / cells.rows
+                    let cropEnd = image.height * (line.imageRow + visibleRows) / cells.rows
+                    terminal.images.append(KittyImagePlacement(png: image.png, row: row, column: left,
+                                                               columns: cells.columns, rows: visibleRows,
+                                                               cropY: cropY, cropHeight: max(1, cropEnd - cropY)))
+                }
+                if let placement = terminal.images.last, (placement.row..<(placement.row + placement.rows)).contains(row) {
+                    if let destination = InlineImage.destination(in: String(layout.lines[line.line])) {
+                        visibleLinks[row] = [(left..<(left + cells.columns), destination)]
+                        visibleRows[row] = (line, layout.starts[line.line], left, 0)
+                    }
+                }
+                continue
+            }
             let scroll = line.line == activeLine ? doc.left : 0
             visibleRows[row] = (line, layout.starts[line.line], left, scroll)
             for (offset, glyph) in line.visual.glyphs.enumerated() {
